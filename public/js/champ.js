@@ -1,21 +1,22 @@
-/* Brawl Bets v0.3 - Champion Mode rules: styles, looks, perks, move offers, opponents. Pure logic, no DOM. */
+/* Brawl Bets v0.4 - Champion Mode rules: styles, looks, perks, move offers, opponents. Pure logic, no DOM. */
 (function () {
   'use strict';
   const Sim = window.BBSim, R = Sim.ROSTER;
   const STYLES = [
     ['brawler', 'Brawler', 0], ['kicker', 'Kicker', 1], ['grappler', 'Grappler', 2], ['ninja', 'Ninja', 3], ['beast', 'Beast', 4], ['boxer', 'Boxer', 5],
     ['archer', 'Archer', 8], ['mage', 'Mage', 9], ['summoner', 'Summoner', 10], ['staff', 'Staff Fighter', 12], ['blade', 'Blade Dancer', 13], ['storm', 'Storm Witch', 14],
-  ].map(([k, n, a]) => ({ k, n, a }));
+    ['necro', 'Necromancer', 15, true], ['warlord', 'Warlord', 16, true],
+  ].map(([k, n, a, legacy]) => ({ k, n, a, legacy: !!legacy }));
   const BEHAVES = [['aggressive', 'Aggressive', 'Charges in and keeps swinging'], ['defensive', 'Defensive', 'Blocks a lot, punishes mistakes'], ['keepaway', 'Keep-away', 'Backs off and fights at range']].map(([k, n, d]) => ({ k, n, d }));
   const STAT_KEYS = ['power', 'speed', 'defence', 'hp', 'special'];
   const CAPS = { power: 20, speed: 14, defence: 14, hp: 30, special: 20 };
   const LOOK = {
     face: [['determined', 'Determined'], ['smile', 'Grinning'], ['angry', 'Fierce'], ['shades', 'Shades'], ['scar', 'Scarred']],
-    hair: [['spiky', 'Spiky'], ['ponytail', 'Ponytail'], ['topknot', 'Topknot'], ['flattop', 'Flat-top'], ['mane', 'Wild mane'], ['buns', 'Buns'], ['bald', 'Bald'], ['beard', 'Beard'], ['ninja', 'Ninja mask'], ['hood', 'Hood'], ['wizard', 'Wizard hat'], ['cowboy', 'Cowboy hat'], ['witch', 'Witch hat']],
+    hair: [['skullhood', 'Skull hood', 1], ['helm', 'Visor helm', 1], ['monk', 'Monk', 1], ['spiky', 'Spiky'], ['ponytail', 'Ponytail'], ['topknot', 'Topknot'], ['flattop', 'Flat-top'], ['mane', 'Wild mane'], ['buns', 'Buns'], ['bald', 'Bald'], ['beard', 'Beard'], ['ninja', 'Ninja mask'], ['hood', 'Hood'], ['wizard', 'Wizard hat'], ['cowboy', 'Cowboy hat'], ['witch', 'Witch hat']],
     top: [['gi', 'Gi'], ['tank', 'Vest'], ['bare', 'Bare'], ['robe', 'Robe']],
     bottom: [['trousers', 'Trousers'], ['shorts', 'Shorts'], ['boots', 'Boots']],
     weapon: [['', 'None'], ['staff', 'Staff'], ['blades', 'Twin blades'], ['bow', 'Bow'], ['wand', 'Wand'], ['scythe', 'Scythe']],
-    acc: [['band', 'Headband'], ['cape', 'Cape'], ['belt', 'Belt'], ['gloves', 'Big gloves']],
+    acc: [['band', 'Headband'], ['cape', 'Cape'], ['belt', 'Belt'], ['gloves', 'Big gloves'], ['aura', 'Glowing aura', 1]],
   };
   const SKINS = ['#f6d3b0', '#f0b98a', '#c98a5a', '#8d5a3a', '#5a3a26', '#9be37d', '#9fc3ff'];
   const COLOURS = ['#d93030', '#ff7a1a', '#ffd23d', '#3ec46d', '#2d6fe0', '#7a3dd8', '#ff5aa8', '#f7f4ea', '#2a2a33', '#16a0a0'];
@@ -24,11 +25,11 @@
   function lookOf(c) {
     const L = c.look, main = L.main, acc = L.accent, a = L.acc || {};
     const lk = { skin: L.skin, hair: L.hairCol, hairStyle: L.hair, face: L.face, build: 1, height: 1, glove: a.gloves ? acc : L.skin, bigGloves: !!a.gloves,
-      belt: a.belt ? acc : null, band: a.band ? acc : null, bandAll: !!a.band, cape: a.cape ? acc : null, weapon: L.weapon || null };
+      belt: a.belt ? acc : null, band: a.band ? acc : null, bandAll: !!a.band, cape: a.cape ? acc : null, weapon: L.weapon || null, aura: a.aura ? acc : null };
     if (L.top === 'gi') { lk.top = main; lk.sleeve = main; } else if (L.top === 'tank') { lk.top = main; lk.sleeve = 'skin'; } else if (L.top === 'bare') { lk.top = 'skin'; lk.sleeve = 'skin'; } else { lk.top = main; lk.sleeve = main; lk.robe = main; }
     if (L.bottom === 'trousers') { lk.pants = main; lk.shin = 'pants'; lk.feet = 'skin'; } else if (L.bottom === 'shorts') { lk.pants = main; lk.shin = 'skin'; lk.feet = '#2a2a33'; } else { lk.pants = main; lk.shin = '#3a2a20'; lk.feet = '#3a2a20'; }
     if (L.top === 'bare' && L.bottom === 'trousers') lk.pants = main;
-    if (['wizard', 'cowboy', 'witch', 'hood'].indexOf(L.hair) >= 0) lk.hat = acc;
+    if (['wizard', 'cowboy', 'witch', 'hood', 'skullhood'].indexOf(L.hair) >= 0) lk.hat = acc;
     return lk;
   }
   // a champion record -> a sim fighter def (stats capped so formulas stay sane)
@@ -50,18 +51,34 @@
     const pool = MOVES.filter((m) => m.from !== own && (c.moves || []).indexOf(m.id) < 0);
     return pickN(pool, 3, rnd).map((m) => m.id);
   }
-  function perkOffer(c, rnd) { return pickN(Object.keys(Sim.PERKS).filter((p) => (c.perks || []).indexOf(p) < 0), 3, rnd); }
+  // rarity: Common 70% / Rare 25% / Legendary 5%; a Tough path guarantees Rare or better (75/25)
+  const RARITY = { C: ['Common', '#9aa3b5'], R: ['Rare', '#3d8bff'], L: ['Legendary', '#ffc21a'] };
+  function perkOffer(c, rnd, opts) {
+    opts = opts || {}; const lg = opts.legacyPerks;
+    const avail = Object.keys(Sim.PERKS).filter((p) => (c.perks || []).indexOf(p) < 0 && (!Sim.PERKS[p].legacy || lg) && (!opts.noLegend || Sim.PERKS[p].r !== 'L'));
+    const w = opts.rare ? { C: 0, R: 0.75, L: 0.25 } : opts.noLegend ? { C: 0.72, R: 0.28, L: 0 } : { C: 0.7, R: 0.25, L: 0.05 };
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      let x = rnd(), tier = x < w.C ? 'C' : x < w.C + w.R ? 'R' : 'L';
+      let pool = avail.filter((p) => Sim.PERKS[p].r === tier && out.indexOf(p) < 0);
+      if (!pool.length) pool = avail.filter((p) => out.indexOf(p) < 0 && (!opts.rare || Sim.PERKS[p].r !== 'C'));
+      if (!pool.length) pool = avail.filter((p) => out.indexOf(p) < 0);
+      if (!pool.length) break;
+      out.push(pool[Math.floor(rnd() * pool.length)]);
+    }
+    return out;
+  }
   function pickN(arr, n, rnd) { const a = arr.slice(), out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return out; }
   // opponents scale with the champion's own stat budget and the streak; every 10th fight is the boss
-  const STYLE_ADJ = { brawler: 0.88, beast: 0.91, boxer: 0.91, kicker: 0.97, blade: 0.96, ninja: 0.99, grappler: 1.02, archer: 1.03, mage: 1.03, summoner: 1.08, storm: 1.06, staff: 1.12 };
+  const STYLE_ADJ = { necro: 1.14, warlord: 1.14, brawler: 0.8, beast: 0.83, boxer: 0.88, kicker: 0.97, blade: 0.96, ninja: 0.99, grappler: 1.02, archer: 1.03, mage: 1.03, summoner: 1.08, storm: 1.06, staff: 1.12 };
   const statTotal = (st) => STAT_KEYS.reduce((t, k) => t + st[k], 0);
-  function nextOpponent(c, rnd) {
+  function nextOpponent(c, rnd, tierMul) {
     const n = c.wins + 1, boss = n % 10 === 0;
     const idx = boss ? Sim.BOSS_IDX : Math.floor(rnd() * Sim.BOSS_IDX);
     const ratio = statTotal(c.stats) / statTotal(R[idx].stats);
     // per-style handicap so every style gets a similar opening fight (measured with 1,440 sims per style)
     const adj = STYLE_ADJ[c.style] || 1;
-    return { idx, mult: +(ratio * adj * (0.9 + 0.05 * c.wins) * (boss ? 0.97 : 1)).toFixed(3), boss };
+    return { idx, mult: +(ratio * adj * (0.9 + 0.05 * c.wins) * (boss ? 0.97 : 1) * (tierMul || 1) * (c.dojo ? 1.12 : 1)).toFixed(3), boss };
   }
   function oppDef(o) {
     const d = R[o.idx], stats = {};
@@ -69,5 +86,43 @@
     return Object.assign({}, d, { idx: o.idx, stats });
   }
   const coinsFor = (streak) => 10 + 5 * streak;
-  window.BBChamp = { STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
+  // ---- path choices after each win ----
+  const TIERS = { easy: { n: 'Easy', mul: 0.82, coin: 0.6, d: 'Weaker opponent' }, normal: { n: 'Normal', mul: 1, coin: 1, d: 'A fair fight' },
+    tough: { n: 'Tough', mul: 1.18, coin: 1.6, d: 'Stronger foe. Next perk offer is Rare or better' }, mystery: { n: 'Mystery', mul: 1, coin: 1.3, d: 'Hidden opponent and a random twist' }, boss: { n: 'BOSS', mul: 1, coin: 1, d: 'Every 10th fight. No way round it!' } };
+  const TWISTS = [['giant', 'Giant: they hit and soak harder', 1.15, 1.6], ['weak', 'Off day: they are weakened', 0.85, 1.0], ['jackpot', 'Jackpot: triple coins', 1.05, 3.0], ['sharp', 'Sharp: they are faster and stronger', 1.1, 1.5]];
+  const EVENTS = {
+    merchant: { n: 'Travelling Merchant', icon: '🧳', d: 'Spend coins on a perk or stat point' },
+    dojo: { n: 'Training Dojo', icon: '🥋', d: '+1 stat point, but your next fight is tougher' },
+    shrine: { n: 'Shrine', icon: '⛩', d: 'Trade one stat for another' },
+    chest: { n: 'Gamble Chest', icon: '🎁', d: 'Open it for a random reward or a curse' },
+    rest: { n: 'Healer\'s Rest', icon: '🍵', d: 'A small permanent boost to your weakest stat' },
+    sparring: { n: 'Sparring Partner', icon: '🤼', d: 'Learn 1 of 3 new moves' },
+    oracle: { n: 'Oracle', icon: '🔮', d: 'Swap a perk you own for a fresh offer' },
+  };
+  function fightCard(c, tier, rnd) {
+    const t = TIERS[tier]; let mul = t.mul, coin = t.coin, twist = null;
+    if (tier === 'mystery') { twist = TWISTS[Math.floor(rnd() * TWISTS.length)]; mul = twist[2]; coin = twist[3]; }
+    const opp = nextOpponent(c, rnd, mul);
+    return { kind: 'fight', tier, opp, coinMul: coin, twist: twist && twist[1], hidden: tier === 'mystery', rareNext: tier === 'tough' };
+  }
+  function genPaths(c, rnd, noEvent) {
+    if ((c.wins + 1) % 10 === 0) return [fightCard(c, 'boss', rnd)];
+    const cards = [fightCard(c, 'easy', rnd), fightCard(c, 'normal', rnd), fightCard(c, 'tough', rnd)];
+    if (rnd() < 0.25) cards[1] = fightCard(c, 'mystery', rnd);
+    if (!noEvent && rnd() < 0.45) { const ks = Object.keys(EVENTS); cards[rnd() < 0.5 ? 0 : 2] = { kind: 'event', ev: ks[Math.floor(rnd() * ks.length)] }; }
+    return cards;
+  }
+  // ---- Legacy meta progression ----
+  const lpFor = (streak, retired) => Math.round(streak * 3 + Math.floor(streak / 5) * 5 + (retired ? 2 + streak * 0.3 : 0));
+  const LEGACY = [
+    { k: 'stat1', n: '+1 starting stat point', cost: 15 }, { k: 'stat2', n: '+2 starting stat points', cost: 30, need: 'stat1' }, { k: 'stat3', n: '+3 starting stat points', cost: 50, need: 'stat2' },
+    { k: 'reroll1', n: '1 perk reroll per run', cost: 20 }, { k: 'reroll2', n: '2 perk rerolls per run', cost: 35, need: 'reroll1' }, { k: 'reroll3', n: '3 perk rerolls per run', cost: 55, need: 'reroll2' },
+    { k: 'startPerk', n: 'Pick a starting perk', cost: 40 },
+    { k: 'newPerks', n: 'New perks: Counterpunch + Adrenaline', cost: 30 },
+    { k: 'looks', n: 'Extra looks: skull hood, visor helm, monk, glowing aura', cost: 20 },
+    { k: 'necro', n: 'Legacy style: Necromancer', cost: 40 }, { k: 'warlord', n: 'Legacy style: Warlord (the boss\'s moves!)', cost: 60 },
+  ];
+  const startBonus = (lg) => (lg.stat3 ? 3 : lg.stat2 ? 2 : lg.stat1 ? 1 : 0);
+  const rerollsOf = (lg) => (lg.reroll3 ? 3 : lg.reroll2 ? 2 : lg.reroll1 ? 1 : 0);
+  window.BBChamp = { RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
 })();

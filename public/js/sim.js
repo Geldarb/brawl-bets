@@ -144,31 +144,39 @@
 
   // Champion Mode perks (only custom champions carry these; roster fighters have none)
   const PERKS = {
-    lifesteal: { name: 'Vampire Fists', desc: 'Heal 15% of damage you deal' },
-    doubleJump: { name: 'Double Jump', desc: 'Higher jumps, dodges projectiles far more often' },
-    projDmg: { name: 'Sharpshooter', desc: '+30% projectile damage' },
-    thorns: { name: 'Thorns', desc: 'Melee attackers take 20% of their damage back' },
-    fastMana: { name: 'Quick Mana', desc: 'Super/mana bar fills much faster' },
-    secondWind: { name: 'Second Wind', desc: 'Once a round, heal 25% when below 25% HP' },
-    crit: { name: 'Critical Eye', desc: '12% chance to deal 1.6x damage' },
-    knockback: { name: 'Heavyweight', desc: '+60% knockback' },
-    ironSkin: { name: 'Iron Skin', desc: 'Take 12% less damage' },
-    quickRecovery: { name: 'Quick Recovery', desc: 'Recover from attacks 25% faster' },
-    longReach: { name: 'Long Reach', desc: '+14 reach on melee attacks' },
-    heavyHands: { name: 'Heavy Hands', desc: 'Heavy attacks deal +25% damage' },
-    rage: { name: 'Berserker', desc: '+30% damage while below 40% HP' },
-    fleet: { name: 'Fleet Foot', desc: 'Walk 25% faster' },
-    sixthSense: { name: 'Sixth Sense', desc: 'Much more likely to block in time' },
-    battleFocus: { name: 'Battle Focus', desc: 'Start every round with 40% super/mana' },
-    manaBurn: { name: 'Mana Burn', desc: 'Your hits drain 15% of the foe\'s super/mana' },
-    ironWill: { name: 'Iron Will', desc: 'Hit stun on you is 30% shorter' },
+    lifesteal: { r: 'R', name: 'Vampire Fists', desc: 'Heal 15% of damage you deal' },
+    doubleJump: { r: 'R', name: 'Double Jump', desc: 'Higher jumps, dodges projectiles far more often' },
+    projDmg: { r: 'R', name: 'Sharpshooter', desc: '+30% projectile damage' },
+    thorns: { r: 'R', name: 'Thorns', desc: 'Melee attackers take 20% of their damage back' },
+    fastMana: { r: 'C', name: 'Quick Mana', desc: 'Super/mana bar fills much faster' },
+    secondWind: { r: 'R', name: 'Second Wind', desc: 'Once a round, heal 25% when below 25% HP' },
+    crit: { r: 'R', name: 'Critical Eye', desc: '12% chance to deal 1.6x damage' },
+    knockback: { r: 'C', name: 'Heavyweight', desc: '+60% knockback' },
+    ironSkin: { r: 'C', name: 'Iron Skin', desc: 'Take 12% less damage' },
+    quickRecovery: { r: 'C', name: 'Quick Recovery', desc: 'Recover from attacks 25% faster' },
+    longReach: { r: 'C', name: 'Long Reach', desc: '+14 reach on melee attacks' },
+    heavyHands: { r: 'C', name: 'Heavy Hands', desc: 'Heavy attacks deal +25% damage' },
+    rage: { r: 'R', name: 'Berserker', desc: '+30% damage while below 40% HP' },
+    fleet: { r: 'C', name: 'Fleet Foot', desc: 'Walk 25% faster' },
+    sixthSense: { r: 'C', name: 'Sixth Sense', desc: 'Much more likely to block in time' },
+    battleFocus: { r: 'C', name: 'Battle Focus', desc: 'Start every round with 40% super/mana' },
+    manaBurn: { r: 'R', name: 'Mana Burn', desc: 'Your hits drain 15% of the foe\'s super/mana' },
+    ironWill: { r: 'R', name: 'Iron Will', desc: 'Hit stun on you is 30% shorter' },
+    counter: { r: 'R', legacy: true, name: 'Counterpunch', desc: 'Blocking a melee hit stings the attacker' },
+    adrenaline: { r: 'R', legacy: true, name: 'Adrenaline', desc: '+20% damage and faster recovery below 50% HP' },
+    revive: { r: 'L', name: 'Second Life', desc: 'Once a fight, get back up at 30% HP instead of losing' },
+    chain: { r: 'L', name: 'Chain Lightning', desc: '25% of your hits zap for bonus damage' },
+    doubleSpecial: { r: 'L', name: 'Double Special', desc: 'Specials deal double damage' },
+    phoenix: { r: 'L', name: 'Phoenix Aura', desc: 'Regenerate about 2% HP every second' },
+    glassCannon: { r: 'L', name: 'Glass Cannon', desc: '+50% damage, but −30% max HP' },
+    colossus: { r: 'L', name: 'Colossus', desc: '+30% max HP and you can\'t be knocked back' },
   };
 
   function newFighter(spec, side) {
     const def = typeof spec === 'number' ? ROSTER[spec] : spec, idx = typeof spec === 'number' ? spec : (def.idx === undefined ? -1 : def.idx);
-    const pk = def.perks || {};
-    return { idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
-      hp: maxHpOf(def), maxHp: maxHpOf(def), meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
+    const pk = def.perks || {}, hpMul = (pk.glassCannon ? 0.7 : 1) * (pk.colossus ? 1.3 : 1);
+    return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
+      hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
       walkSpd: (1.6 + def.stats.speed * 0.22) * (pk.fleet ? 1.25 : 1), dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
   }
@@ -216,7 +224,7 @@
     if (kind === 'extra') { f.cd[xi] = mv.type ? 420 : 150; emit(m, { type: 'special', who: f.side, name: mv.name }); }
     const fs = frameScale(f.def);
     f.state = 'attack'; f.kind = kind; f.move = mv; f.phase = 'startup'; f.t = 0; f.hitDone = false;
-    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.pk.quickRecovery ? 0.75 : 1)))];
+    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1)))];
     f.atkId = ++m.atkCounter;
     if (kind === 'special') { f.meter = 0; emit(m, { type: 'special', who: f.side, name: mv.name }); }
   }
@@ -390,12 +398,17 @@
     if (fp.heavyHands && h.heavyNormal) dmg *= 1.25;
     if (fp.rage && f.hp < f.maxHp * 0.4) dmg *= 1.3;
     if (op.ironSkin) dmg *= 0.88;
+    if (fp.glassCannon) dmg *= 1.5;
+    if (fp.doubleSpecial && h.special) dmg *= 2;
+    if (fp.adrenaline && f.hp < f.maxHp * 0.5) dmg *= 1.2;
+    if (fp.chain && !blocked && m.rng() < 0.25) dmg += 4 * powerMul(f);
     const dir = mv.radial || mv.strike ? (o.x >= (mv.strike ? f.strikeX : f.x) ? 1 : -1) : h.proj ? h.dir : f.face;
     if (blocked) {
+      if (op.counter && !h.proj && !mv.strike) { f.hp -= dmg * 0.25; o.dmgDealt += dmg * 0.25; }
       dmg *= 0.15; o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
       o.meter = Math.min(100, o.meter + 3); f.meter = Math.min(100, f.meter + 2);
     } else {
-      o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1)); o.vx = dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
+      o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1)); o.vx = op.colossus ? 0 : dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
       o.phase = ''; o.move = null;
       f.meter = Math.min(100, f.meter + dmg * 1.2 * (0.6 + f.def.stats.special * 0.08));
       o.meter = Math.min(100, o.meter + dmg * 0.8);
@@ -469,6 +482,7 @@
       const busy = f.state === 'thrown' || f.state === 'down' || f.state === 'ko' || f.state === 'jump' || (f.state === 'attack' && f.phase !== 'recovery');
       if (!busy && Math.abs(o.x - f.x) > 2) f.face = o.x > f.x ? 1 : -1;
       if (f.def.magic && f.meter < 100) f.meter = Math.min(100, f.meter + 0.13);
+      if (f.pk.phoenix && f.hp > 0 && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.02 / 60);
       if (f.pk.fastMana && f.meter < 100) f.meter = Math.min(100, f.meter + 0.12);
     }
     if (m.clock & 1) { ai(m, b, a); ai(m, a, b); } else { ai(m, a, b); ai(m, b, a); }
@@ -480,6 +494,7 @@
     physics(m);
     for (const f of m.f) if (f.pk.secondWind && !f.swUsed && f.hp > 0 && f.hp < f.maxHp * 0.25) { f.swUsed = true; f.hp += f.maxHp * 0.25; emit(m, { type: 'special', who: f.side, name: 'Second Wind' }); }
     m.clock++; m.fightTicks++; if (Math.abs(a.x - b.x) > FAR) m.farTicks++;
+    for (const f of [a, b]) if (f.hp <= 0 && f.pk.revive && !f.revUsed) { f.revUsed = true; f.hp = f.maxHp * 0.3; emit(m, { type: 'special', who: f.side, name: 'Second Life' }); }
     const aDead = a.hp <= 0, bDead = b.hp <= 0;
     if (aDead || bDead) {
       let w;

@@ -198,3 +198,32 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .hallrow canvas{width:64px;height:70px;flex:0 0 64px;border-radius:10px;background:#2a1858}.hallrow .rank{font-weight:900;font-size:18px;width:22px;text-align:center;color:#ffd23d}
 .hallrow .tx{flex:1;min-width:0;display:flex;flex-direction:column}.hallrow .tx span{font-size:11px;color:#cdb8ff}.hstreak{font-size:22px;font-weight:900;color:#ffd23d}
 #champScreen .subhead .backBtn{white-space:nowrap;flex:0 0 auto}#champHead{font-size:18px;text-align:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+
+/* v0.4 */
+.retirebtn{width:100%;margin-top:10px;min-height:56px;font-size:19px;font-weight:900;background:linear-gradient(#ff6a5a,#c62828);color:#fff;border:4px solid #16121f;border-radius:16px;box-shadow:0 4px 0 #0c0716;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.retirebtn small{font-size:12px;font-weight:700;color:#ffe0dc}
+.lgbtn{background:#5a3ab8}
+.offer{position:relative}.offer em{font-style:normal;font-size:10px;font-weight:900;letter-spacing:1px;text-transform:uppercase;opacity:.85}
+.offer.rC{background:linear-gradient(#5d6577,#3f4655);border-color:#16121f}
+.offer.rR{background:linear-gradient(#2d7bff,#1b4fb8);box-shadow:0 0 10px #3d8bffaa}
+.offer.rL{background:linear-gradient(#ffcf3a,#e08a00);color:#2a1600;box-shadow:0 0 16px #ffc21a,0 0 4px #fff inset;animation:lglow 1.4s ease-in-out infinite alternate}.offer.rL span{color:#4a2a00}
+@keyframes lglow{from{box-shadow:0 0 8px #ffc21a}to{box-shadow:0 0 22px #ffe27a}}
+.taglist .pt.rC{background:#5d6577}.taglist .pt.rR{background:#2d7bff}.taglist .pt.rL{background:#e0a000;color:#2a1600;box-shadow:0 0 6px #ffc21a}
+.chip.reroll{min-height:34px;font-size:12px;padding:0 8px}
+.pathhead{text-align:center;font-weight:900;font-size:20px;color:#ffd23d;margin-top:12px;font-style:italic}
+.paths{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.path{text-align:left;padding:8px 12px;border:4px solid #16121f;border-radius:16px;display:grid;grid-template-columns:1fr auto;column-gap:8px;box-shadow:0 4px 0 #0c0716}
+.path .ptier{grid-column:1/3;font-size:11px;font-weight:900;letter-spacing:1.5px}.path b{font-size:17px}.path span{grid-column:1/2;font-size:12px;opacity:.9}
+.path .pcoins{grid-row:2/4;grid-column:2;font-weight:900;font-size:18px;color:#ffd23d;align-self:center;text-align:right}.path .pcoins small{display:block;font-size:11px;color:#fff}
+.path .pwin{grid-column:1/3;font-size:13px}.path .pwin b{font-size:17px}.path .pwin b.good{color:#7dff9a}.path .pwin b.mid{color:#ffd23d}.path .pwin b.bad{color:#ff8a8a}
+.path small{grid-column:1/3;font-size:11px;color:#ffe9a8}
+.path.t-easy{background:linear-gradient(#2f9a5a,#1d6a3c)}.path.t-normal{background:linear-gradient(#3a5ad8,#253a9a)}.path.t-tough{background:linear-gradient(#d8443a,#8a1d1d)}.path.t-mystery{background:linear-gradient(#7a3dd8,#3d1a8a)}.path.t-boss{background:linear-gradient(#2a0a14,#5a0a24);border-color:#ff3d6a}.path.ev{background:linear-gradient(#c87a1a,#7a4a0a)}
+.evbox{background:linear-gradient(#5a3a10,#2d1a08);border:3px solid #ffb84d;border-radius:16px;padding:10px;margin-top:10px}
+.evtitle{text-align:center;font-weight:900;font-size:22px;color:#ffd23d}
+.evopt{width:100%;min-height:52px;margin-top:8px;font-size:16px;font-weight:800;background:#2d6fe0;border:3px solid #16121f;border-radius:12px}.evopt:disabled{opacity:.4}
+.evres{font-size:16px;text-align:center;margin:10px 0}.odds4{background:#16121f;border-radius:10px;padding:8px;font-size:13px;margin-top:6px;line-height:1.4}
+.mystery{text-align:center;font-size:54px;padding:6px 0}.mystery div{font-size:16px;font-weight:900}.mystery small{font-size:12px;color:#e8d0ff}
+.oppcard.t-tough{border-color:#ff5a4a}.oppcard.t-easy{border-color:#3fc46d}.oppcard.t-mystery{border-color:#a86aff}
+.lgrow{display:flex;align-items:center;gap:8px;background:linear-gradient(#3a2470,#24164a);border:3px solid #16121f;border-radius:14px;padding:8px;margin-bottom:8px}.lgrow.own{opacity:.75}
+.lgrow .tx{flex:1;display:flex;flex-direction:column;font-size:14px}.lgrow .tx span{font-size:11px;color:#cdb8ff}.lgown{color:#7dff9a;font-weight:900}
+.chip.leg{border-color:#ffc21a}.chip:disabled{opacity:.45}

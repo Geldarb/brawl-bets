@@ -1,7 +1,7 @@
-/* Brawl Bets v0.3 - UI, betting, shop, coins and the fight renderer loop. */
+/* Brawl Bets v0.4 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.3';
+  const VERSION = '0.4';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -23,7 +23,7 @@
 
   // ---------- save + migration ----------
   function blankSave(coins) {
-    return { v: 3, coins, bet: null, champ: null, hall: [], bestStreak: 0, peak: coins, stats: { fights: 0, won: 0, lost: 0, best: 0 }, owned: [], sel: { outfit: {}, pose: 'win', taunt: null, fx: 'classic' }, history: [], records: {}, h2h: {}, muted: false };
+    return { v: 4, coins, bet: null, champ: null, hall: [], bestStreak: 0, legacy: null, peak: coins, stats: { fights: 0, won: 0, lost: 0, best: 0 }, owned: [], sel: { outfit: {}, pose: 'win', taunt: null, fx: 'classic' }, history: [], records: {}, h2h: {}, muted: false };
   }
   let migrateNote = null;
   function loadSave() {
@@ -71,8 +71,9 @@
   // ---------- screens + modals ----------
   function show(id) { ['betScreen', 'fightScreen', 'shopScreen', 'trophyScreen', 'statsScreen', 'champScreen'].forEach((s) => $(s).classList.toggle('active', s === id)); }
   let msgCb = null;
-  function showMsg(title, body, btn, cb) { $('msgTitle').textContent = title; $('msgBody').innerHTML = body; $('msgBtn').textContent = btn || "Let's go!"; msgCb = cb || null; $('msgModal').classList.add('show'); }
+  function showMsg(title, body, btn, cb, cancel) { $('msgTitle').textContent = title; $('msgBody').innerHTML = body; $('msgBtn').textContent = btn || "Let's go!"; msgCb = cb || null; $('msgCancel').style.display = cancel ? '' : 'none'; $('msgCancel').textContent = cancel || ''; $('msgModal').classList.add('show'); }
   $('msgBtn').onclick = () => { $('msgModal').classList.remove('show'); const cb = msgCb; msgCb = null; if (cb) cb(); checkBroke(); };
+  $('msgCancel').onclick = () => { $('msgModal').classList.remove('show'); msgCb = null; };
   function checkBroke() {
     if (save.coins <= 0 && !save.bet && !$('msgModal').classList.contains('show') && !$('resultModal').classList.contains('show')) {
       setCoins(TOPUP, true);
@@ -121,6 +122,7 @@
   function stakeValue() { if (!mu || !mu.stakeKey) return 0; return mu.stakeKey === 'all' ? save.coins : Math.min(save.coins, +mu.stakeKey); }
   function currentOdds() { if (!mu || !mu.odds || mu.pick < 0) return 0; return mu.odds.bets[mu.type][mu.pick].odds; }
   function renderBet() {
+    renderChampEntry();
     if (!mu) return;
     const ready = !!mu.odds;
     [$('cardA'), $('cardB')].forEach((el, i) => { el.classList.toggle('picked', mu.pick === i); el.querySelector('.oddsVal').textContent = ready ? mu.odds.odds[i].toFixed(2) : '…'; });
@@ -496,34 +498,52 @@
   let champView = 'hub', draft = null, champWin = null, champWinTok = 0;
   const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => '&#' + ch.charCodeAt(0) + ';');
   const rndOf = (a) => a[Math.floor(Math.random() * a.length)];
-  const PREV = {};
+  if (!save.legacy) { const lp = (save.hall || []).reduce((t, h) => t + C.lpFor(h.streak, false), 0); save.legacy = { pts: lp, earned: lp, own: {} }; if (lp) migrateNote = (migrateNote ? migrateNote + '<br>' : '') + 'New in v0.4: <b>Legacy</b>! Your Hall of Champions earned you <b>' + lp + ' Legacy points</b> to spend on permanent unlocks.'; persist(); }
+  const LG = () => save.legacy.own;
+  const lgOpts = (extra) => Object.assign({ legacyPerks: !!LG().newPerks }, extra || {});
+  const lockedLook = (o) => o[2] && !LG().looks;
   function newDraft() {
-    return { name: '', style: rndOf(C.STYLES).k, behave: 'aggressive', stats: { power: 3, speed: 3, defence: 3, hp: 3, special: 3 },
-      look: { face: rndOf(C.LOOK.face)[0], hair: rndOf(C.LOOK.hair.slice(0, 8))[0], top: 'gi', bottom: 'trousers', weapon: '', acc: { band: true, belt: true },
+    return { name: '', style: rndOf(C.STYLES.filter((s) => !s.legacy)).k, behave: 'aggressive', stats: { power: 3, speed: 3, defence: 3, hp: 3, special: 3 },
+      look: { face: rndOf(C.LOOK.face)[0], hair: rndOf(C.LOOK.hair.filter((h) => !h[2]).slice(0, 8))[0], top: 'gi', bottom: 'trousers', weapon: '', acc: { band: true, belt: true },
         skin: rndOf(C.SKINS.slice(0, 5)), main: rndOf(C.COLOURS), accent: rndOf(C.COLOURS), hairCol: rndOf(C.HAIRS) } };
   }
-  const ptsLeft = (d) => 25 - C.STAT_KEYS.reduce((t, k) => t + d.stats[k], 0);
+  const ptsLeft = (d) => 25 + C.startBonus(LG()) - C.STAT_KEYS.reduce((t, k) => t + d.stats[k], 0);
   function openChamp(view) { champView = view || (save.champ ? 'hub' : 'create'); if (champView === 'create' && !draft) draft = newDraft(); $('champCoins').textContent = save.coins; show('champScreen'); renderChamp(); }
+  function renderChampEntry() {
+    const c = save.champ;
+    $('champBtn').innerHTML = c ? '👑 Continue ' + esc(c.name) + ' <small>🔥 ' + c.wins + ' win streak · tap to carry on</small>' : '👑 Champion Mode <small>build a fighter, survive the gauntlet</small>';
+    $('champRetire').style.display = c && !c.pending ? '' : 'none';
+  }
   $('champBtn').onclick = () => openChamp(save.champ ? 'hub' : 'create');
-  function chips(group, opts, cur) { return '<div class="chiprow">' + opts.map(([k, n]) => '<button class="chip' + (k === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + k + '">' + n + '</button>').join('') + '</div>'; }
+  $('champRetire').onclick = () => confirmRetire();
+  function confirmRetire() {
+    const c = save.champ; if (!c) return;
+    const lp = C.lpFor(c.wins, true);
+    showMsg('Retire ' + c.name + '?', 'Your champion hangs up the gloves with a <b>' + c.wins + '</b> win streak.<br><br>✅ The run goes into the <b>Hall of Champions</b><br>✅ You keep the <b>' + (c.earned || 0) + ' coins</b> already earned<br>✅ You get <b>' + lp + ' Legacy points</b> (a loss would give ' + C.lpFor(c.wins, false) + ')',
+      'Retire Champion', () => { const got = endRun(true); openChamp('hall'); showMsg('Retired in glory!', c.name + ' joins the Hall. <b>+' + got + ' Legacy points</b>.', 'Nice'); }, 'Keep fighting');
+  }
+  function chips(group, opts, cur) { return '<div class="chiprow">' + opts.map((o) => '<button class="chip' + (o[0] === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>'; }
   function swatches(group, cols, cur) { return '<div class="swrow">' + cols.map((c) => '<button class="sw' + (c === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + c + '" style="background:' + c + '"></button>').join('') + '</div>'; }
-  function statRows(st, canAdd, canSub, extra) {
-    return C.STAT_KEYS.map((k, i) => '<div class="cstat"><i style="color:' + STATS[i][2] + '">' + STATS[i][1] + '</i><div class="sb"><div style="width:' + Math.min(100, st[k] * 5) + '%;background:' + STATS[i][2] + '"></div></div><b>' + st[k] + (extra && extra[k] ? '<small>+' + extra[k] + '</small>' : '') + '</b>' +
+  function statRows(st, canAdd, canSub) {
+    return C.STAT_KEYS.map((k, i) => '<div class="cstat"><i style="color:' + STATS[i][2] + '">' + STATS[i][1] + '</i><div class="sb"><div style="width:' + Math.min(100, st[k] * 5) + '%;background:' + STATS[i][2] + '"></div></div><b>' + st[k] + '</b>' +
       (canSub ? '<button class="pm" data-sub="' + k + '"' + (canSub(k) ? '' : ' disabled') + '>−</button>' : '') + (canAdd ? '<button class="pm" data-add="' + k + '"' + (canAdd(k) ? '' : ' disabled') + '>+</button>' : '') + '</div>').join('');
   }
+  const perkTag = (p) => '<span class="pt r' + Sim.PERKS[p].r + '">' + Sim.PERKS[p].name + '</span>';
   function renderChamp() {
     const el = $('champBody'); champWinTok++;
     if (champView === 'create') return renderCreate(el);
     if (champView === 'hall') return renderHall(el);
+    if (champView === 'legacy') return renderLegacy(el);
     renderHub(el);
   }
   function renderCreate(el) {
-    const d = draft, left = ptsLeft(d), L = d.look;
+    const d = draft, left = ptsLeft(d), L = d.look, sd = C.STYLES.find((s) => s.k === d.style);
     $('champHead').textContent = 'Create a champion';
     el.innerHTML = '<div class="cprev"><canvas id="champCv" width="300" height="300"></canvas></div>' +
+      '<button class="smallbtn wide lgbtn" data-nav="legacy">⭐ Legacy unlocks · ' + save.legacy.pts + ' pts</button>' +
       '<label class="clab">Name</label><input id="cName" class="cname" maxlength="14" placeholder="Name your fighter" value="' + esc(d.name) + '">' +
-      '<label class="clab">Fighting style</label><div class="stylegrid">' + C.STYLES.map((s) => '<button class="chip' + (s.k === d.style ? ' sel' : '') + '" data-g="style" data-k="' + s.k + '">' + s.n + (R[s.a].magic ? ' ✨' : '') + '</button>').join('') + '</div>' +
-      '<div class="cnote">Moves from ' + R[C.STYLES.find((s) => s.k === d.style).a].name + ': ' + ['light', 'heavy', 'sp'].map((k) => R[C.STYLES.find((s) => s.k === d.style).a][k].name).join(' · ') + '</div>' +
+      '<label class="clab">Fighting style</label><div class="stylegrid">' + C.STYLES.map((s) => { const lock = s.legacy && !LG()[s.k]; return '<button class="chip' + (s.k === d.style ? ' sel' : '') + (s.legacy ? ' leg' : '') + '" data-g="style" data-k="' + s.k + '"' + (lock ? ' disabled' : '') + '>' + (lock ? '🔒 ' : '') + s.n + (R[s.a].magic ? ' ✨' : '') + '</button>'; }).join('') + '</div>' +
+      '<div class="cnote">Moves: ' + ['light', 'heavy', 'sp'].map((k) => R[sd.a][k].name).join(' · ') + '</div>' +
       '<label class="clab">Fight brain</label>' + chips('behave', C.BEHAVES.map((b) => [b.k, b.n]), d.behave) + '<div class="cnote">' + C.BEHAVES.find((b) => b.k === d.behave).d + '</div>' +
       '<label class="clab">Face</label>' + chips('face', C.LOOK.face, L.face) +
       '<label class="clab">Hair &amp; headwear</label>' + chips('hair', C.LOOK.hair, L.hair) + swatches('hairCol', C.HAIRS, L.hairCol) +
@@ -531,80 +551,152 @@
       '<label class="clab">Top</label>' + chips('top', C.LOOK.top, L.top) +
       '<label class="clab">Bottoms</label>' + chips('bottom', C.LOOK.bottom, L.bottom) +
       '<label class="clab">Main colour</label>' + swatches('main', C.COLOURS, L.main) +
-      '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map(([k, n]) => '<button class="chip' + (L.acc[k] ? ' sel' : '') + '" data-g="acc" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
+      '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map((o) => '<button class="chip' + (L.acc[o[0]] ? ' sel' : '') + '" data-g="acc" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>' +
       '<label class="clab">Weapon</label>' + chips('weapon', C.LOOK.weapon, L.weapon) +
       '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
       '<label class="clab">Stats <span class="ptsleft' + (left ? '' : ' done') + '">' + left + ' points left</span></label>' +
       statRows(d.stats, (k) => left > 0, (k) => d.stats[k] > 3) +
-      '<button id="cStart" class="bigbtn"' + (left || !d.name.trim() ? ' disabled' : '') + '>START RUN</button><div class="cnote center">' + (left ? 'Spend all 10 points first' : !d.name.trim() ? 'Give your champion a name' : 'Endless gauntlet. One loss and the run is over!') + '</div>' +
-      (save.hall.length ? '<button class="smallbtn wide" id="cHall">🏛 Hall of Champions</button>' : '');
-    $('cName').oninput = (e) => { d.name = e.target.value.replace(/[^A-Za-z0-9 '\-.]/g, '').slice(0, 14); if (e.target.value !== d.name) e.target.value = d.name; const b = $('cStart'); b.disabled = !!ptsLeft(d) || !d.name.trim(); };
+      '<button id="cStart" class="bigbtn"' + (left || !d.name.trim() ? ' disabled' : '') + '>START RUN</button><div class="cnote center">' + (left ? 'Spend all ' + (10 + C.startBonus(LG())) + ' points first' : !d.name.trim() ? 'Give your champion a name' : 'Endless gauntlet. One loss and the run is over!') + '</div>' +
+      (save.hall.length ? '<button class="smallbtn wide" data-nav="hall">🏛 Hall of Champions</button>' : '');
+    $('cName').oninput = (e) => { d.name = e.target.value.replace(/[^A-Za-z0-9 '\-.]/g, '').slice(0, 14); if (e.target.value !== d.name) e.target.value = d.name; $('cStart').disabled = !!ptsLeft(d) || !d.name.trim(); };
     el.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = b.dataset.g, k = b.dataset.k; if (g === 'style' || g === 'behave') d[g] = k; else if (g === 'acc') L.acc[k] = !L.acc[k]; else L[g] = k; keepScroll(() => renderCreate(el)); }; });
     el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.add]++; keepScroll(() => renderCreate(el)); }; });
     el.querySelectorAll('[data-sub]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.sub]--; keepScroll(() => renderCreate(el)); }; });
     $('cStart').onclick = () => startRun();
-    if ($('cHall')) $('cHall').onclick = () => openChamp('hall');
+    bindNav(el);
   }
+  function bindNav(el) { el.querySelectorAll('[data-nav]').forEach((b) => { b.onclick = () => openChamp(b.dataset.nav); }); }
   function keepScroll(fn) { const el = $('champBody'), y = el.scrollTop; fn(); el.scrollTop = y; }
   function startRun() {
     const d = draft; if (ptsLeft(d) || !d.name.trim()) return;
-    const c = { name: d.name.trim(), style: d.style, behave: d.behave, look: JSON.parse(JSON.stringify(d.look)), stats: Object.assign({}, d.stats), perks: [], moves: [], wins: 0, pts: 0, perkOffer: null, moveOffer: null, earned: 0, started: Date.now() };
+    const c = { name: d.name.trim(), style: d.style, behave: d.behave, look: JSON.parse(JSON.stringify(d.look)), stats: Object.assign({}, d.stats), perks: [], moves: [], wins: 0, pts: 0, perkOffer: null, moveOffer: null, earned: 0, started: Date.now(),
+      rerolls: C.rerollsOf(LG()), paths: null, event: null, coinMul: 1, tier: 'normal' };
     c.opp = C.nextOpponent(c, Math.random); c.arena = rndOf(arenaPool());
+    if (LG().startPerk) c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ noLegend: true }));
     save.champ = c; draft = null; persist(); openChamp('hub');
   }
+  function upgradesHtml(c) {
+    let h = '<div class="upg"><div class="upgtitle">⬆ LEVEL UP!</div>';
+    if (c.pts > 0) h += '<label class="clab">Spend stat points <span class="ptsleft">' + c.pts + ' left</span></label>' + statRows(c.stats, (k) => c.stats[k] < C.CAPS[k]);
+    if (c.perkOffer) h += '<label class="clab">Pick a perk' + (c.rerolls > 0 ? ' <button class="chip reroll" id="cReroll">🎲 Reroll (' + c.rerolls + ')</button>' : '') + '</label><div class="offers">' + c.perkOffer.map((p) => { const P = Sim.PERKS[p]; return '<button class="offer r' + P.r + '" data-perk="' + p + '"><em>' + C.RARITY[P.r][0] + '</em><b>' + P.name + '</b><span>' + P.desc + '</span></button>'; }).join('') + '</div>';
+    if (c.moveOffer) h += '<label class="clab">Learn a new move</label><div class="offers">' + c.moveOffer.map((m) => { const i = C.moveInfo(m); return '<button class="offer move" data-move="' + m + '"><b>' + i.name + '</b><span>' + (i.kind === 'special' ? '★ Special' : i.kind === 'heavy' ? 'Heavy' : 'Light') + (i.ranged ? ' · ranged' : ' · melee') + ' · from ' + i.from + '</span></button>'; }).join('') + '</div>';
+    return h + '</div>';
+  }
+  function pathsHtml(c) {
+    return '<div class="pathhead">' + (c.paths.length === 1 ? '⚠ The boss blocks the road!' : 'Choose your path') + '</div><div class="paths">' + c.paths.map((p, i) => {
+      if (p.kind === 'event') { const E = C.EVENTS[p.ev]; return '<button class="path ev" data-path="' + i + '"><div class="ptier">' + E.icon + ' EVENT</div><b>' + E.n + '</b><span>' + E.d + '</span><small>No fight · no streak</small></button>'; }
+      const T = C.TIERS[p.tier], od = R[p.opp.idx];
+      return '<button class="path t-' + p.tier + '" data-path="' + i + '"><div class="ptier">' + T.n + '</div><b>' + (p.hidden ? '??? Hidden foe' : od.name) + '</b><span>' + (p.twist || T.d) + '</span><div class="pcoins">🪙 ' + Math.round(C.coinsFor(c.wins) * p.coinMul) + ' <small>×' + p.coinMul + '</small></div><div class="pwin" id="pw' + i + '">' + (p.hidden ? 'Win chance: hidden' : 'Win chance: …') + '</div></button>';
+    }).join('') + '</div>';
+  }
+  function eventHtml(c) {
+    const e = c.event, E = C.EVENTS[e.ev]; let h = '<div class="evbox"><div class="evtitle">' + E.icon + ' ' + E.n + '</div>';
+    if (e.done) return h + '<div class="evres">' + e.done + '</div><button class="bigbtn" data-evx="leave">Continue</button></div>';
+    const btn = (k, t, dis) => '<button class="evopt" data-evx="' + k + '"' + (dis ? ' disabled' : '') + '>' + t + '</button>';
+    if (e.ev === 'merchant') h += '<div class="cnote">Pay from your coin balance (' + save.coins + ').</div>' + btn('mperk', '🃏 Perk choice · 60 coins', save.coins < 60 || e.boughtPerk) + btn('mstat', '💪 +1 stat point · 30 coins', save.coins < 30 || e.boughtStat);
+    else if (e.ev === 'dojo') h += btn('train', '🥋 Train: +1 stat point, next fight 12% tougher');
+    else if (e.ev === 'shrine') h += [['hp', 'power', 'HP', 'Power'], ['defence', 'speed', 'Defence', 'Speed'], ['speed', 'special', 'Speed', 'Special']].map(([a, b, an, bn]) => btn('sh:' + a + ':' + b, '⛩ −2 ' + an + ' → +2 ' + bn, c.stats[a] < 3 || c.stats[b] + 2 > C.CAPS[b])).join('');
+    else if (e.ev === 'chest') h += '<div class="odds4"><b>Honest odds</b><br>30% +2 stat points · 20% Rare+ perk choice · 10% +50 coins<br>30% curse: −1 to a random stat · 10% lose 25 coins</div>' + btn('open', '🎁 Open the chest');
+    else if (e.ev === 'rest') { const k = C.STAT_KEYS.reduce((a, b) => (c.stats[b] < c.stats[a] ? b : a)); h += btn('rest', '🍵 Rest: +1 ' + STATS[C.STAT_KEYS.indexOf(k)][1]); }
+    else if (e.ev === 'sparring') h += btn('spar', '🤼 Spar: pick 1 of 3 moves');
+    else if (e.ev === 'oracle') h += (c.perks.length ? '<div class="cnote">Give up one perk for a Rare-or-better offer:</div><div class="taglist">' + c.perks.map((p) => '<button class="chip" data-evx="or:' + p + '">' + Sim.PERKS[p].name + '</button>').join('') + '</div>' : '<div class="cnote">You have no perks to trade yet.</div>');
+    return h + '<button class="smallbtn wide" data-evx="leave">Walk on</button></div>';
+  }
+  function doEvent(c, x) {
+    const e = c.event, rnd = Math.random;
+    if (x === 'leave') { c.event = null; c.paths = C.genPaths(c, rnd, true); return; }
+    if (x === 'mperk' && save.coins >= 60) { setCoins(save.coins - 60); e.boughtPerk = true; c.perkOffer = C.perkOffer(c, rnd, lgOpts()); }
+    else if (x === 'mstat' && save.coins >= 30) { setCoins(save.coins - 30); e.boughtStat = true; c.pts++; }
+    else if (x === 'train') { c.pts++; c.dojo = true; e.done = 'You trained hard: <b>+1 stat point</b>. Your next opponent will be 12% tougher.'; }
+    else if (x.startsWith('sh:')) { const [, a, b] = x.split(':'); c.stats[a] -= 2; c.stats[b] += 2; e.done = 'The shrine glows. <b>−2 ' + a + ', +2 ' + b + '</b>.'; }
+    else if (x === 'open') {
+      const r = rnd();
+      if (r < 0.3) { c.pts += 2; e.done = '✨ Reward: <b>+2 stat points</b>!'; }
+      else if (r < 0.5) { c.perkOffer = C.perkOffer(c, rnd, lgOpts({ rare: true })); e.done = '✨ Reward: a <b>Rare-or-better perk</b> choice!'; }
+      else if (r < 0.6) { setCoins(save.coins + 50, true); e.done = '✨ Reward: <b>+50 coins</b>!'; }
+      else if (r < 0.9) { const ks = C.STAT_KEYS.filter((k) => c.stats[k] > 1), k = ks[Math.floor(rnd() * ks.length)]; c.stats[k]--; e.done = '💀 Curse: <b>−1 ' + k + '</b>.'; }
+      else { const lost = Math.min(25, save.coins); setCoins(save.coins - lost); e.done = '💀 Curse: a goblin pinches <b>' + lost + ' coins</b>.'; }
+      e.roll = r;
+    }
+    else if (x === 'rest') { const k = C.STAT_KEYS.reduce((a, b) => (c.stats[b] < c.stats[a] ? b : a)); c.stats[k]++; e.done = 'Well rested: <b>+1 ' + k + '</b>.'; }
+    else if (x === 'spar') { c.moveOffer = C.moveOffer(c, rnd); e.done = 'Good spar! Pick your new move above.'; }
+    else if (x.startsWith('or:')) { const p = x.slice(3); c.perks = c.perks.filter((q) => q !== p); c.perkOffer = C.perkOffer(c, rnd, lgOpts({ rare: true })); e.done = 'The Oracle takes <b>' + Sim.PERKS[p].name + '</b>. Choose its replacement.'; }
+  }
   function renderHub(el) {
+    champWinTok++;
     const c = save.champ; $('champHead').textContent = '👑 ' + c.name;
-    if (c.pts > 0 && C.STAT_KEYS.every((k) => c.stats[k] >= C.CAPS[k])) { c.pts = 0; persist(); } // all maxed: nothing left to spend
-    const def = C.buildDef(c), od = C.oppDef(c.opp), upg = c.pts > 0 || c.perkOffer || c.moveOffer;
-    let h = '<div class="hubtop"><div class="cprev sm"><canvas id="champCv" width="220" height="220"></canvas></div><div class="hubinfo"><div class="streak">🔥 ' + c.wins + '<small> win streak</small></div><div class="cnote">Best ever: <b>' + Math.max(save.bestStreak || 0, c.wins) + '</b> · Earned this run: <b>' + (c.earned || 0) + '</b> coins</div><div class="cnote">' + def.title + ' · ' + C.BEHAVES.find((b) => b.k === c.behave).n + '</div></div></div>';
-    if (upg) {
-      h += '<div class="upg"><div class="upgtitle">⬆ LEVEL UP!</div>';
-      if (c.pts > 0) h += '<label class="clab">Spend stat points <span class="ptsleft">' + c.pts + ' left</span></label>' + statRows(c.stats, (k) => c.stats[k] < C.CAPS[k]);
-      if (c.perkOffer) h += '<label class="clab">Pick a perk</label><div class="offers">' + c.perkOffer.map((p) => '<button class="offer" data-perk="' + p + '"><b>' + Sim.PERKS[p].name + '</b><span>' + Sim.PERKS[p].desc + '</span></button>').join('') + '</div>';
-      if (c.moveOffer) h += '<label class="clab">Learn a new move</label><div class="offers">' + c.moveOffer.map((m) => { const i = C.moveInfo(m); return '<button class="offer move" data-move="' + m + '"><b>' + i.name + '</b><span>' + (i.kind === 'special' ? '★ Special' : i.kind === 'heavy' ? 'Heavy' : 'Light') + (i.ranged ? ' · ranged' : ' · melee') + ' · from ' + i.from + '</span></button>'; }).join('') + '</div>';
-      h += '</div>';
-    } else {
-      h += '<div class="oppcard' + (c.opp.boss ? ' boss' : '') + '"><div class="opphead">' + (c.opp.boss ? '⚠ BOSS FIGHT ⚠' : 'Next opponent') + ' · fight ' + (c.wins + 1) + '</div><div class="opprow"><canvas id="oppCv" width="160" height="170"></canvas><div class="oppst"><div class="nm">' + od.name + '</div><div class="tt">' + od.title + '</div>' +
+    if (c.pts > 0 && C.STAT_KEYS.every((k) => c.stats[k] >= C.CAPS[k])) { c.pts = 0; persist(); }
+    if (!c.opp && !c.paths && !c.event) { c.paths = C.genPaths(c, Math.random, true); persist(); }
+    const def = C.buildDef(c), upg = c.pts > 0 || c.perkOffer || c.moveOffer;
+    let h = '<div class="hubtop"><div class="cprev sm"><canvas id="champCv" width="220" height="220"></canvas></div><div class="hubinfo"><div class="streak">🔥 ' + c.wins + '<small> win streak</small></div><div class="cnote">Best ever: <b>' + Math.max(save.bestStreak || 0, c.wins) + '</b> · Earned: <b>' + (c.earned || 0) + '</b> coins</div><div class="cnote">' + def.title + ' · ' + C.BEHAVES.find((b) => b.k === c.behave).n + '</div></div></div>';
+    h += '<button class="retirebtn" id="cRetire">🏳 Retire Champion <small>bank ' + C.lpFor(c.wins, true) + ' Legacy pts</small></button>';
+    if (upg) h += upgradesHtml(c);
+    if (!upg && c.event) h += eventHtml(c);
+    else if (!upg && c.paths) h += pathsHtml(c);
+    else if (!upg) {
+      const od = C.oppDef(c.opp), hid = c.hidden;
+      h += '<div class="oppcard' + (c.opp.boss ? ' boss' : '') + ' t-' + (c.tier || 'normal') + '"><div class="opphead">' + (c.opp.boss ? '⚠ BOSS FIGHT ⚠' : C.TIERS[c.tier || 'normal'].n + ' fight') + ' · fight ' + (c.wins + 1) + '</div>' +
+        (hid ? '<div class="mystery">❓<div>Hidden opponent</div><small>' + esc(c.twist || '') + '</small></div>' : '<div class="opprow"><canvas id="oppCv" width="160" height="170"></canvas><div class="oppst"><div class="nm">' + od.name + '</div><div class="tt">' + od.title + '</div>' +
         STATS.map(([k, n, col]) => '<div class="stat"><i>' + n + '</i><div class="sb"><div style="width:' + Math.min(100, od.stats[k] * 5) + '%;background:' + col + '"></div></div><b class="sv">' + (+od.stats[k]).toFixed(1).replace('.0', '') + '</b></div>').join('') + '</div></div>' +
-        '<div class="winch" id="winCh">Working out your chances…</div><div class="cnote center">At the ' + Art.ARENAS[c.arena].name + ' · win pays <b>' + C.coinsFor(c.wins) + '</b> coins</div></div>' +
+        '<div class="winch" id="winCh">Working out your chances…</div>') + '<div class="cnote center">At the ' + Art.ARENAS[c.arena].name + ' · win pays <b>' + Math.round(C.coinsFor(c.wins) * (c.coinMul || 1)) + '</b> coins' + ((c.coinMul || 1) !== 1 ? ' (×' + c.coinMul + ')' : '') + '</div></div>' +
         '<button id="cFight" class="bigbtn">FIGHT!</button>';
     }
     h += '<label class="clab">Your stats</label>' + statRows(c.stats);
-    h += '<label class="clab">Perks (' + c.perks.length + ')</label><div class="taglist">' + (c.perks.length ? c.perks.map((p) => '<span title="' + Sim.PERKS[p].desc + '">' + Sim.PERKS[p].name + '</span>').join('') : '<i>None yet. Win a fight to pick one.</i>') + '</div>';
+    h += '<label class="clab">Perks (' + c.perks.length + ')</label><div class="taglist">' + (c.perks.length ? c.perks.map(perkTag).join('') : '<i>None yet. Win a fight to pick one.</i>') + '</div>';
     h += '<label class="clab">Moves</label><div class="taglist">' + ['light', 'heavy', 'sp'].map((k) => '<span class="own">' + def[k].name + '</span>').join('') + c.moves.map((m) => '<span class="learnt">' + C.moveInfo(m).name + '</span>').join('') + '</div><div class="cnote">New move every 3 wins.</div>';
-    h += '<div class="hubfoot"><button class="smallbtn" id="cHall">🏛 Hall of Champions</button><button class="smallbtn" id="cQuit">Retire run</button></div>';
+    h += '<div class="hubfoot"><button class="smallbtn" data-nav="hall">🏛 Hall</button><button class="smallbtn" data-nav="legacy">⭐ Legacy</button></div>';
     el.innerHTML = h;
-    el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { if (c.pts <= 0) return; c.stats[b.dataset.add]++; c.pts--; persist(); keepScroll(() => renderHub(el)); }; });
-    el.querySelectorAll('[data-perk]').forEach((b) => { b.onclick = () => { c.perks.push(b.dataset.perk); c.perkOffer = null; persist(); keepScroll(() => renderHub(el)); }; });
-    el.querySelectorAll('[data-move]').forEach((b) => { b.onclick = () => { c.moves.push(b.dataset.move); c.moveOffer = null; persist(); keepScroll(() => renderHub(el)); }; });
-    $('cHall').onclick = () => openChamp('hall');
-    $('cQuit').onclick = () => showMsg('Retire ' + esc(c.name) + '?', 'The run ends now with a <b>' + c.wins + '</b> win streak and goes into the Hall of Champions.', 'Retire', () => { endRun(); openChamp('hall'); });
-    if (!upg) { $('cFight').onclick = () => champFight(false); computeWinChance(def, od); }
+    const re = () => { persist(); keepScroll(() => renderHub(el)); };
+    el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { if (c.pts <= 0) return; c.stats[b.dataset.add]++; c.pts--; re(); }; });
+    el.querySelectorAll('[data-perk]').forEach((b) => { b.onclick = () => { c.perks.push(b.dataset.perk); c.perkOffer = null; re(); }; });
+    el.querySelectorAll('[data-move]').forEach((b) => { b.onclick = () => { c.moves.push(b.dataset.move); c.moveOffer = null; re(); }; });
+    if ($('cReroll')) $('cReroll').onclick = () => { if (c.rerolls <= 0) return; c.rerolls--; c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ rare: c.perkOffer.some((p) => Sim.PERKS[p].r !== 'C') && c.rareOffer })); re(); };
+    el.querySelectorAll('[data-path]').forEach((b) => { b.onclick = () => { const p = c.paths[+b.dataset.path]; c.paths = null;
+      if (p.kind === 'event') c.event = { ev: p.ev };
+      else { c.opp = p.opp; c.coinMul = p.coinMul; c.tier = p.tier; c.hidden = p.hidden; c.twist = p.twist; c.rareNext = p.rareNext; c.dojo = false; c.arena = rndOf(arenaPool()); }
+      re(); }; });
+    el.querySelectorAll('[data-evx]').forEach((b) => { b.onclick = () => { doEvent(c, b.dataset.evx); re(); }; });
+    $('cRetire').onclick = () => confirmRetire();
+    bindNav(el);
+    if (!upg && !c.event && c.paths) pathChances(c);
+    else if (!upg && !c.event && !c.hidden) { $('cFight').onclick = () => champFight(false); computeWinChance(def, C.oppDef(c.opp)); }
+    else if ($('cFight')) $('cFight').onclick = () => champFight(false);
   }
-  // honest Monte Carlo win chance with the champion's real stats, perks and moves
-  function computeWinChance(def, od) {
-    const tok = champWinTok, N = 300, base = (save.champ.wins + 1) * 7919 + save.champ.opp.idx * 104729; let k = 0, w = 0; champWin = null;
+  function mcChance(def, od, seedBase, N, cb) {
+    const tok = champWinTok; let k = 0, w = 0;
     (function chunk() {
       if (tok !== champWinTok) return;
       const end = Math.min(N, k + 15);
-      for (; k < end; k++) if (Sim.simulateMatch(def, od, (base + k * 2654435761) >>> 0).winner === 0) w++;
+      for (; k < end; k++) if (Sim.simulateMatch(def, od, (seedBase + k * 2654435761) >>> 0).winner === 0) w++;
       if (k < N) { setTimeout(chunk, 0); return; }
-      champWin = w / N; const pct = Math.round(champWin * 100);
-      const el = $('winCh'); if (el) el.innerHTML = 'Win chance: <b class="' + (pct >= 60 ? 'good' : pct >= 40 ? 'mid' : 'bad') + '">' + pct + '%</b><small>from ' + N + ' simulated fights using your exact stats, perks and moves</small>';
+      cb(w / N);
     })();
+  }
+  const pctHtml = (p) => { const pct = Math.round(p * 100); return '<b class="' + (pct >= 60 ? 'good' : pct >= 40 ? 'mid' : 'bad') + '">' + pct + '%</b>'; };
+  function pathChances(c) {
+    const def = C.buildDef(c), list = c.paths.map((p, i) => [p, i]).filter(([p]) => p.kind === 'fight' && !p.hidden); champWin = {};
+    (function next(j) { if (j >= list.length) return; const [p, i] = list[j];
+      mcChance(def, C.oppDef(p.opp), (c.wins + 1) * 7919 + i * 31337, 200, (w) => { champWin[i] = w; const el = $('pw' + i); if (el) el.innerHTML = 'Win chance: ' + pctHtml(w); next(j + 1); }); })(0);
+  }
+  // honest Monte Carlo win chance with the champion's real stats, perks and moves
+  function computeWinChance(def, od) {
+    champWin = null;
+    mcChance(def, od, (save.champ.wins + 1) * 7919 + save.champ.opp.idx * 104729, 300, (w) => { champWin = w; const el = $('winCh'); if (el) el.innerHTML = 'Win chance: ' + pctHtml(w) + '<small>from 300 simulated fights using your exact stats, perks and moves</small>'; });
   }
   function champFight(replay) {
     const c = save.champ; if (!c) return;
-    if (!replay || !c.pending) { c.pending = { seed: freshSeed(), simV: Sim.SIM_VERSION }; persist(); }
-    if (c.pending.simV !== Sim.SIM_VERSION) { c.pending = { seed: freshSeed(), simV: Sim.SIM_VERSION }; persist(); }
+    if (!replay || !c.pending || c.pending.simV !== Sim.SIM_VERSION) { c.pending = { seed: freshSeed(), simV: Sim.SIM_VERSION }; persist(); }
     champWinTok++;
     startFight({ champ: true, a: C.buildDef(c), b: C.oppDef(c.opp), arena: c.arena, seed: c.pending.seed });
   }
-  function endRun() {
-    const c = save.champ; if (!c) return;
-    save.hall.push({ name: c.name, style: c.style, look: c.look, streak: c.wins, perks: c.perks.length, moves: c.moves.length, earned: c.earned || 0, t: Date.now() });
+  function endRun(retired) {
+    const c = save.champ; if (!c) return 0;
+    const lp = C.lpFor(c.wins, !!retired);
+    save.legacy.pts += lp; save.legacy.earned = (save.legacy.earned || 0) + lp;
+    save.hall.push({ name: c.name, style: c.style, look: c.look, streak: c.wins, perks: c.perks.length, moves: c.moves.length, earned: c.earned || 0, t: Date.now(), lp, retired: !!retired });
     save.hall.sort((a, b) => b.streak - a.streak || b.t - a.t); save.hall.length = Math.min(save.hall.length, 20);
     save.bestStreak = Math.max(save.bestStreak || 0, c.wins); save.champ = null; persist();
+    return lp;
   }
   function champFinish() {
     const c = save.champ, won = match.winner === 0, oppName = match.f[1].def.name;
@@ -612,16 +704,19 @@
     $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time') + (r.flawless ? ' ★ Flawless' : '')).join('<br>');
     const mEl = $('resMoney');
     if (won) {
-      const pay = C.coinsFor(c.wins); c.wins++; c.earned = (c.earned || 0) + pay; c.pts += 3; c.perkOffer = C.perkOffer(c, Math.random); if (!c.perkOffer.length) c.perkOffer = null;
+      const pay = Math.round(C.coinsFor(c.wins) * (c.coinMul || 1)); c.wins++; c.earned = (c.earned || 0) + pay; c.pts += 3;
+      c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ rare: !!c.rareNext })); c.rareOffer = !!c.rareNext; if (!c.perkOffer.length) c.perkOffer = null;
+      c.rareNext = false; c.hidden = false; c.twist = null; c.coinMul = 1;
       if (c.wins % 3 === 0) c.moveOffer = C.moveOffer(c, Math.random);
-      c.opp = C.nextOpponent(c, Math.random); c.arena = rndOf(arenaPool());
+      c.paths = C.genPaths(c, Math.random); c.opp = null;
       save.bestStreak = Math.max(save.bestStreak || 0, c.wins);
       setCoins(save.coins + pay, true);
+      window.__BB_lastPay = pay;
       $('resTitle').textContent = c.name + ' wins!'; mEl.textContent = '+' + pay + ' coins! 🔥 ' + c.wins + ' streak'; mEl.className = 'res-money win';
       $('nextBtn').textContent = 'Level up!';
     } else {
-      const streak = c.wins; endRun(); persist();
-      $('resTitle').textContent = oppName + ' wins!'; mEl.textContent = 'Run over! Final streak: ' + streak; mEl.className = 'res-money lose';
+      const streak = c.wins, lp = endRun(false);
+      $('resTitle').textContent = oppName + ' wins!'; mEl.textContent = 'Run over! Streak ' + streak + ' · +' + lp + ' Legacy pts'; mEl.className = 'res-money lose';
       $('nextBtn').textContent = 'Hall of Champions';
     }
     persist();
@@ -629,12 +724,23 @@
     window.__BB_last = { champ: true, winner: match.winner, coinsAfter: save.coins, roundLog: match.roundLog };
     $('resultModal').classList.add('show');
   }
+  function renderLegacy(el) {
+    $('champHead').textContent = '⭐ Legacy';
+    const lg = save.legacy;
+    el.innerHTML = '<div class="beststreak">Legacy points: <b id="lgPts">' + lg.pts + '</b></div><div class="cnote center">Earned when a run ends: 3 per win, +5 for every 5 wins, a bit extra for retiring.</div>' +
+      C.LEGACY.map((u) => { const own = !!lg.own[u.k], need = u.need && !lg.own[u.need]; return '<div class="lgrow' + (own ? ' own' : '') + '"><div class="tx"><b>' + u.n + '</b>' + (need ? '<span>Unlock the previous tier first</span>' : '') + '</div>' +
+        (own ? '<span class="lgown">✓ Owned</span>' : '<button class="shopbtn buy" data-lg="' + u.k + '"' + (need || lg.pts < u.cost ? ' disabled' : '') + '>⭐ ' + u.cost + '</button>') + '</div>'; }).join('') +
+      '<button class="bigbtn" data-nav="' + (save.champ ? 'hub' : 'create') + '">' + (save.champ ? 'Back to my run' : 'Create a champion') + '</button>';
+    el.querySelectorAll('[data-lg]').forEach((b) => { b.onclick = () => { const u = C.LEGACY.find((x) => x.k === b.dataset.lg); if (lg.pts < u.cost || lg.own[u.k] || (u.need && !lg.own[u.need])) return; lg.pts -= u.cost; lg.own[u.k] = true; persist(); keepScroll(() => renderLegacy(el)); }; });
+    bindNav(el);
+  }
   function renderHall(el) {
     $('champHead').textContent = '🏛 Hall of Champs';
-    el.innerHTML = '<div class="beststreak">Best streak: <b>' + (save.bestStreak || 0) + '</b></div>' +
-      (save.hall.length ? save.hall.map((h, i) => '<div class="hallrow"><span class="rank">' + (i + 1) + '</span><canvas data-hall="' + i + '" width="120" height="132"></canvas><div class="tx"><b>' + esc(h.name) + '</b><span>' + C.STYLES.find((s) => s.k === h.style).n + ' · ' + h.perks + (h.perks === 1 ? ' perk · ' : ' perks · ') + h.moves + (h.moves === 1 ? ' move · ' : ' moves · ') + h.earned + ' coins</span><span>' + new Date(h.t).toLocaleDateString('en-GB') + '</span></div><div class="hstreak">🔥' + h.streak + '</div></div>').join('') : '<div class="cnote center">No champions yet. Build one!</div>') +
-      '<button class="bigbtn" id="cNew">' + (save.champ ? 'Back to my run' : 'NEW CHAMPION') + '</button>';
-    $('cNew').onclick = () => openChamp(save.champ ? 'hub' : 'create');
+    el.innerHTML = '<div class="beststreak">Best streak: <b>' + (save.bestStreak || 0) + '</b> · ⭐ ' + save.legacy.pts + '</div>' +
+      (save.hall.length ? save.hall.map((h, i) => '<div class="hallrow"><span class="rank">' + (i + 1) + '</span><canvas data-hall="' + i + '" width="120" height="132"></canvas><div class="tx"><b>' + esc(h.name) + (h.retired ? ' <small>🏳 retired</small>' : '') + '</b><span>' + C.STYLES.find((s) => s.k === h.style).n + ' · ' + h.perks + (h.perks === 1 ? ' perk · ' : ' perks · ') + h.moves + (h.moves === 1 ? ' move · ' : ' moves · ') + h.earned + ' coins</span><span>' + new Date(h.t).toLocaleDateString('en-GB') + (h.lp !== undefined ? ' · ⭐ ' + h.lp : '') + '</span></div><div class="hstreak">🔥' + h.streak + '</div></div>').join('') : '<div class="cnote center">No champions yet. Build one!</div>') +
+      '<button class="bigbtn" data-nav="' + (save.champ ? 'hub' : 'create') + '">' + (save.champ ? 'Back to my run' : 'NEW CHAMPION') + '</button><button class="smallbtn wide" data-nav="legacy">⭐ Legacy unlocks</button>' +
+      (save.champ ? '<button class="retirebtn" id="hRetire">🏳 Retire Champion</button>' : '');
+    bindNav(el); if ($('hRetire')) $('hRetire').onclick = () => confirmRetire();
     el.querySelectorAll('[data-hall]').forEach((cv) => { const h = save.hall[+cv.dataset.hall], g = cv.getContext('2d'); Art.drawFighter(g, { look: C.lookOf(h) }, Art.POSES.idle, 60, 126, 0.56, 1, { time: 0 }); });
   }
   const chPose = {};
@@ -645,7 +751,7 @@
       if (d) { const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); chPose.a = Art.smoothPose(chPose.a, Art.targetPose({ state: 'idle', side: 0, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, d, chPose.a, cv.width / 2, cv.height - 14, cv.width / 270, 1, { shadowY: cv.height - 14, time }); }
     }
     const oc = $('oppCv');
-    if (oc && save.champ) { const g = oc.getContext('2d'), od = defOf(save.champ.opp.idx); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, oc.width, oc.height); chPose.b = Art.smoothPose(chPose.b, Art.targetPose({ state: 'idle', side: 1, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, od, chPose.b, oc.width / 2, oc.height - 8, 0.62 / (od.look.height || 1), -1, { shadowY: oc.height - 8, time }); }
+    if (oc && save.champ && save.champ.opp) { const g = oc.getContext('2d'), od = defOf(save.champ.opp.idx); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, oc.width, oc.height); chPose.b = Art.smoothPose(chPose.b, Art.targetPose({ state: 'idle', side: 1, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, od, chPose.b, oc.width / 2, oc.height - 8, 0.62 / (od.look.height || 1), -1, { shadowY: oc.height - 8, time }); }
   }
 
   // ---------- bet-card portraits ----------
@@ -685,8 +791,8 @@
     if (b.simV !== Sim.SIM_VERSION) { save.bet = null; setCoins(save.coins + b.stake); showMsg('Bet refunded', 'Brawl Bets was updated mid-fight, so your ' + b.stake + '-coin bet has been refunded.', 'OK'); }
     else { const m = Sim.simulateMatch(b.a, b.b, b.seed), res = settle(b, Sim.recordOf(m)); showMsg('While you were away…', R[m.ids[m.winner]].name + ' won your last fight.<br>' + (res.won ? 'You collected <b>' + res.payout + ' coins</b>!' : 'Your ' + b.stake + ' coin bet was lost.'), 'OK'); }
   } else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
-  else if (migrateNote) showMsg('Welcome to v0.3!', migrateNote, 'Nice!');
+  else if (migrateNote) showMsg('Welcome to v0.4!', migrateNote, 'Nice!');
   else checkBroke();
-  window.__BB = { version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
+  window.__BB = { renderChampEntry, version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
   requestAnimationFrame((t) => { lastT = t; frame(t); });
 })();

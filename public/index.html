@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.3">
+<link rel="stylesheet" href="style.css?v=0.4">
 </head>
 <body>
 <div id="app">
@@ -46,6 +46,7 @@
       <button id="fightBtn" class="bigbtn" disabled>FIGHT!</button>
       <div class="scout"><button id="scoutBtn" class="smallbtn">🔍 Scout report <small>25</small></button><div id="scoutText"></div></div>
       <button id="champBtn" class="champbtn">👑 Champion Mode <small>build a fighter, survive the gauntlet</small></button>
+      <button id="champRetire" class="retirebtn" style="display:none">🏳 Retire Champion</button>
       <div class="navrow">
         <button id="shopBtn" class="navbtn">🛒 Shop</button>
         <button id="trophyBtn" class="navbtn">🏆 Trophies</button>
@@ -53,7 +54,7 @@
       </div>
       <div class="row-foot">
         <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
-        <span class="ver">v0.3</span>
+        <span class="ver">v0.4</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -120,13 +121,14 @@
       <div class="res-title" id="msgTitle"></div>
       <div class="res-rounds" id="msgBody"></div>
       <button class="bigbtn" id="msgBtn">Let's go!</button>
+      <button class="smallbtn wide" id="msgCancel" style="display:none"></button>
     </div>
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/sim.js?v=0.3"></script>
-<script src="js/art.js?v=0.3"></script>
-<script src="js/champ.js?v=0.3"></script>
-<script src="js/main.js?v=0.3"></script>
+<script src="js/sim.js?v=0.4"></script>
+<script src="js/art.js?v=0.4"></script>
+<script src="js/champ.js?v=0.4"></script>
+<script src="js/main.js?v=0.4"></script>
 </body>
 </html>
