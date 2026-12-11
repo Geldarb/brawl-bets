@@ -10,4 +10,4 @@ An original browser game by Bradley Errock: two random cartoon fighters, both co
 
 Run locally: `node server.js` then open http://localhost:3000. Tests: `node tests/calibration.js`.
 
-v0.1
+v0.2

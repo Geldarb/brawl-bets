@@ -12,13 +12,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.1">
+<link rel="stylesheet" href="style.css?v=0.2">
 </head>
 <body>
 <div id="app">
   <header id="top">
     <div class="logo">BRAWL<span>BETS</span></div>
     <div class="coins" id="coins"><span class="coin"></span><b id="coinVal">100</b></div>
+    <button id="muteBtn" class="iconbtn" aria-label="Sound">🔊</button>
     <button id="fsBtn" class="iconbtn" aria-label="Fullscreen">⛶</button>
   </header>
 
@@ -31,6 +32,10 @@
         <button class="card" id="cardB" data-side="1"></button>
       </div>
       <div class="hint" id="pickHint">Tap a fighter to back them</div>
+      <div class="h2h" id="h2h"></div>
+      <div class="bettypes" id="betTypes">
+        <button data-type="win">Winner</button><button data-type="ko">K.O.</button><button data-type="flawless">Flawless</button><button data-type="time">Time</button>
+      </div>
       <div class="stakes" id="stakes">
         <button data-stake="10">10</button>
         <button data-stake="25">25</button>
@@ -39,9 +44,15 @@
       </div>
       <div class="returns" id="returns">Pick a fighter and a stake</div>
       <button id="fightBtn" class="bigbtn" disabled>FIGHT!</button>
+      <div class="scout"><button id="scoutBtn" class="smallbtn">🔍 Scout report <small>25</small></button><div id="scoutText"></div></div>
+      <div class="navrow">
+        <button id="shopBtn" class="navbtn">🛒 Shop</button>
+        <button id="trophyBtn" class="navbtn">🏆 Trophies</button>
+        <button id="statsBtn" class="navbtn">📊 Stats</button>
+      </div>
       <div class="row-foot">
         <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
-        <span class="ver">v0.1</span>
+        <span class="ver">v0.2</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -52,17 +63,18 @@
       <div class="side left">
         <div class="bar"><div class="trail" id="trailA"></div><div class="hp" id="hpA"></div></div>
         <div class="nm"><span id="nameA">A</span><span class="pips" id="pipsA"></span></div>
-        <div class="meter"><div id="meterA"></div></div>
+        <div class="meter"><div id="meterA"></div><em id="mlabA">SUPER</em></div>
       </div>
       <div class="timer" id="timer">30</div>
       <div class="side right">
         <div class="bar"><div class="trail" id="trailB"></div><div class="hp" id="hpB"></div></div>
         <div class="nm"><span class="pips" id="pipsB"></span><span id="nameB">B</span></div>
-        <div class="meter"><div id="meterB"></div></div>
+        <div class="meter"><div id="meterB"></div><em id="mlabB">SUPER</em></div>
       </div>
     </div>
     <div class="stage" id="stage">
       <canvas id="game"></canvas>
+      <div class="flash" id="flash"></div>
       <div class="announce" id="announce"></div>
       <div class="spname left" id="spA"></div>
       <div class="spname right" id="spB"></div>
@@ -71,6 +83,21 @@
       <div class="slip" id="slip"></div>
       <button id="ffBtn" class="ffbtn">▶ 1x</button>
     </div>
+    <div class="feed" id="feed"></div>
+  </main>
+
+  <main id="shopScreen" class="screen">
+    <div class="subhead"><button class="backBtn smallbtn">← Back</button><b>Shop</b><span class="coins mini"><span class="coin"></span><b id="shopCoins">0</b></span></div>
+    <div class="tabs" id="shopTabs"><button data-tab="fighters">Fighters</button><button data-tab="arenas">Arenas</button><button data-tab="style">Style</button><button data-tab="extras">Extras</button></div>
+    <div class="panel-scroll" id="shopList"></div>
+  </main>
+  <main id="trophyScreen" class="screen">
+    <div class="subhead"><button class="backBtn smallbtn">← Back</button><b>Trophy cabinet</b><span></span></div>
+    <div class="panel-scroll"><div class="cabinet"><div class="shelf" id="shelf"></div></div><div class="peak" id="peakLine"></div><div class="foot-note">Trophies unlock when your balance reaches each milestone.</div></div>
+  </main>
+  <main id="statsScreen" class="screen">
+    <div class="subhead"><button class="backBtn smallbtn">← Back</button><b>Fight stats</b><span></span></div>
+    <div class="panel-scroll" id="statsBody"></div>
   </main>
 
   <div class="modal" id="resultModal">
@@ -91,8 +118,8 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/sim.js?v=0.1"></script>
-<script src="js/art.js?v=0.1"></script>
-<script src="js/main.js?v=0.1"></script>
+<script src="js/sim.js?v=0.2"></script>
+<script src="js/art.js?v=0.2"></script>
+<script src="js/main.js?v=0.2"></script>
 </body>
 </html>

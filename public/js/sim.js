@@ -6,8 +6,9 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  const SIM_VERSION = 2;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
-  const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7;
+  const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
   function makeRng(seed) {
     let a = seed >>> 0;
@@ -21,8 +22,10 @@
 
   const L = (o) => Object.assign({ startup: 6, active: 3, recovery: 10, dmg: 5, stun: 15, knock: 5, range: 72 }, o);
   const H = (o) => Object.assign({ startup: 12, active: 4, recovery: 19, dmg: 10, stun: 22, knock: 14, range: 88 }, o);
+  // ranged normal: fires a projectile at the end of startup
+  const PR = (o) => Object.assign({ startup: 10, active: 2, recovery: 16, dmg: 6, stun: 16, knock: 8, range: 9999, speed: 9, py: 104, size: 30 }, o);
   const SP = {
-    projectile: { startup: 16, active: 2, recovery: 24, dmg: 12, speed: 7.5, range: 9999, stun: 22, knock: 12 },
+    projectile: { startup: 16, active: 2, recovery: 24, dmg: 12, speed: 7.5, range: 9999, stun: 22, knock: 12, proj: 'ki', size: 34 },
     spin:       { startup: 8, active: 33, recovery: 18, dmg: 5, every: 11, range: 84, move: 2.6, stun: 14, knock: 5 },
     grab:       { startup: 6, active: 4, recovery: 18, dmg: 21, range: 74, throwT: 52, unblockable: true, stun: 0, knock: 0 },
     teleport:   { startup: 20, active: 5, recovery: 18, dmg: 14, range: 9999, reach: 86, stun: 24, knock: 16 },
@@ -30,6 +33,14 @@
     dash:       { startup: 10, active: 30, recovery: 22, dmg: 15, range: 340, move: 9, reach: 74, stun: 24, knock: 18 },
     flip:       { startup: 4, active: 16, recovery: 26, dmg: 16, range: 86, stun: 26, knock: 16 },
     flame:      { startup: 14, active: 30, recovery: 20, dmg: 5, every: 10, range: 158, stun: 14, knock: 4 },
+    // v0.2 spells and ranged specials
+    volley:     { startup: 14, active: 40, recovery: 18, dmg: 6, strike: [22, 30, 38], radius: 70, range: 9999, stun: 16, knock: 4 },
+    meteor:     { startup: 18, active: 30, recovery: 20, dmg: 19, strike: [28], radius: 78, range: 9999, stun: 30, knock: 14 },
+    lightning:  { startup: 14, active: 22, recovery: 18, dmg: 8, strike: [16, 20], radius: 62, range: 9999, stun: 22, knock: 6 },
+    summon:     { startup: 18, active: 4, recovery: 20, dmg: 17, speed: 4.2, range: 9999, stun: 28, knock: 14, proj: 'spirit', py: 40, size: 46 },
+    barrage:    { startup: 10, active: 16, recovery: 20, dmg: 6, speed: 13, range: 9999, stun: 14, knock: 6, proj: 'bullet', size: 26 },
+    drain:      { startup: 14, active: 40, recovery: 20, dmg: 4.5, every: 10, range: 270, stun: 14, knock: 2 },
+    nova:       { startup: 16, active: 40, recovery: 22, dmg: 5, every: 10, range: 140, radial: true, stun: 18, knock: 10 },
   };
   const S = (type, name, colour) => Object.assign({ type, name, colour }, SP[type]);
 
@@ -75,24 +86,74 @@
       light: L({ name: 'Long Jab', anim: 'punch', range: 88, startup: 8 }), heavy: H({ name: 'Reach Kick', anim: 'kick', range: 104, startup: 14 }),
       sp: S('flame', 'Dragon Breath', '#ff9a2a'),
       look: { skin: '#b9783f', hair: '#222', hairStyle: 'monk', top: 'skin', sleeve: 'skin', pants: '#ff9f1c', shin: 'skin', feet: 'skin', glove: '#b9783f', belt: '#e8e2d0', band: null, build: 0.82, height: 1.06, stretchy: true } },
+    // ---- v0.2: ranged, magic and mixed styles (unlocked in the shop) ----
+    { id: 'wren', name: 'Wren Fletcher', title: 'Treetop Archer', style: 'ranged', blurb: 'Keeps her distance and peppers you with arrows. Fragile up close.',
+      stats: { power: 4, speed: 7, defence: 3, hp: 4, special: 6 }, aggr: 0.6,
+      light: PR({ name: 'Quick Arrow', anim: 'bow', proj: 'arrow', dmg: 5, speed: 11 }), heavy: PR({ name: 'Power Shot', anim: 'bow', proj: 'arrow', dmg: 9, speed: 13, startup: 16, recovery: 20 }),
+      sp: S('volley', 'Arrow Rain', '#9cff6a'),
+      look: { skin: '#f3c7a0', hair: '#c4622d', hairStyle: 'ponytail', top: '#3f8f3a', sleeve: '#3f8f3a', pants: '#6b4a2a', shin: '#4a3220', feet: '#4a3220', glove: '#8a5a32', belt: '#c9a24a', band: null, build: 0.88, height: 0.98, weapon: 'bow', cape: '#2f6b2a' } },
+    { id: 'pyra', name: 'Pyra Frostbloom', title: 'Fire & Ice Mage', style: 'magic', magic: true, blurb: 'Ice shards, fireballs and a meteor when her mana is full.',
+      stats: { power: 7, speed: 5, defence: 3, hp: 5, special: 8 }, aggr: 0.55,
+      light: PR({ name: 'Ice Shard', anim: 'cast', proj: 'ice', dmg: 5, speed: 10 }), heavy: PR({ name: 'Fireball', anim: 'cast', proj: 'fire', dmg: 9, speed: 8, startup: 16, recovery: 22, size: 36 }),
+      sp: S('meteor', 'Meteor Fall', '#ff7a2a'),
+      look: { skin: '#f6d2b8', hair: '#e9f3ff', hairStyle: 'wizard', hat: '#d8402a', top: '#2a6fd6', sleeve: '#2a6fd6', pants: '#2a6fd6', shin: '#2a6fd6', feet: '#5a2a1a', glove: '#f6d2b8', belt: '#ffcf3a', band: null, build: 0.86, height: 1, robe: '#2a6fd6', weapon: 'wand' } },
+    { id: 'pell', name: 'Pell Spiritcaller', title: 'Forest Summoner', style: 'magic', magic: true, blurb: 'Calls a spirit wolf that charges across the arena.',
+      stats: { power: 6, speed: 5, defence: 4, hp: 5, special: 8 }, aggr: 0.55,
+      light: L({ name: 'Staff Poke', anim: 'punch', range: 86 }), heavy: PR({ name: 'Wisp Orb', anim: 'cast', proj: 'wisp', dmg: 8, speed: 7, startup: 14, recovery: 20 }),
+      sp: S('summon', 'Spirit Wolf', '#7ff7ff'),
+      look: { skin: '#d9a77c', hair: '#3c6e3a', hairStyle: 'hood', hat: '#4f8a4a', top: '#4f8a4a', sleeve: '#4f8a4a', pants: '#6b5a3a', shin: '#6b5a3a', feet: '#3a2a1a', glove: '#d9a77c', belt: '#c9e86a', band: null, build: 0.95, height: 1, robe: '#4f8a4a', weapon: 'staff' } },
+    { id: 'rook', name: 'Rook Calloway', title: 'Dust-Town Sharpshooter', style: 'ranged', blurb: 'Fastest draw in the desert. Empties the chamber with Six-Shot.',
+      stats: { power: 4, speed: 6, defence: 3, hp: 5, special: 5 }, aggr: 0.62,
+      light: PR({ name: 'Quick Draw', anim: 'aim', proj: 'bullet', dmg: 4, speed: 14, startup: 8, size: 24 }), heavy: PR({ name: 'Big Iron', anim: 'aim', proj: 'bullet', dmg: 7.5, speed: 15, startup: 15, recovery: 22, size: 26 }),
+      sp: S('barrage', 'Six-Shot', '#ffd23d'),
+      look: { skin: '#e8b48a', hair: '#5a3a1a', hairStyle: 'cowboy', hat: '#8a5a2a', top: '#c24a2a', sleeve: '#c24a2a', pants: '#3a4a7a', shin: '#3a4a7a', feet: '#5a3a1a', glove: '#e8b48a', belt: '#5a3a1a', band: '#ffd23d', build: 1, height: 1.02, weapon: 'gun' } },
+    { id: 'shiro', name: 'Shiro Bo', title: 'Mountain Staff Monk', style: 'mixed', blurb: 'Long staff, long reach. Spins it like a helicopter blade.',
+      stats: { power: 5, speed: 5, defence: 4, hp: 5, special: 5 }, aggr: 0.6,
+      light: L({ name: 'Staff Jab', anim: 'punch', range: 88 }), heavy: H({ name: 'Low Sweep', anim: 'sweep', range: 108 }),
+      sp: Object.assign(S('spin', 'Cyclone Staff', '#ffe6a0'), { range: 100 }),
+      look: { skin: '#e9be8f', hair: '#222', hairStyle: 'topknot', top: '#e0a020', sleeve: '#e0a020', pants: '#8a3a1a', shin: '#8a3a1a', feet: '#3a2a1a', glove: '#e9be8f', belt: '#8a3a1a', band: null, build: 0.98, height: 1.02, weapon: 'staff' } },
+    { id: 'saffi', name: 'Saffi Silkblade', title: 'Desert Blade Dancer', style: 'mixed', blurb: 'Twin blades and a thrown chakram. Dashes in with Petal Rush.',
+      stats: { power: 7, speed: 8, defence: 4, hp: 5, special: 6 }, aggr: 0.68,
+      light: L({ name: 'Twin Slash', anim: 'chop', range: 80 }), heavy: PR({ name: 'Chakram', anim: 'cast', proj: 'chakram', dmg: 6, speed: 9, startup: 13, recovery: 18 }),
+      sp: Object.assign(S('dash', 'Petal Rush', '#ff8ad8'), { dmg: 14 }),
+      look: { skin: '#c98a5a', hair: '#1a1020', hairStyle: 'ponytail', top: '#d23a8a', sleeve: 'skin', pants: '#f2d27a', shin: 'skin', feet: '#d23a8a', glove: '#c98a5a', belt: '#ffd23d', band: '#d23a8a', build: 0.88, height: 0.98, weapon: 'blades' } },
+    { id: 'nimbra', name: 'Nimbra Stormcall', title: 'Storm Witch', style: 'magic', magic: true, blurb: 'Zaps from range and calls lightning down from the clouds.',
+      stats: { power: 6, speed: 6, defence: 3, hp: 4, special: 9 }, aggr: 0.58,
+      light: PR({ name: 'Spark Bolt', anim: 'cast', proj: 'spark', dmg: 5, speed: 12 }), heavy: H({ name: 'Gale Push', anim: 'push', range: 92, dmg: 9, knock: 22 }),
+      sp: S('lightning', 'Thunderclap', '#b6f0ff'),
+      look: { skin: '#e2d0ff', hair: '#3a2a8a', hairStyle: 'witch', hat: '#2a1a5a', top: '#5a3ab8', sleeve: '#5a3ab8', pants: '#5a3ab8', shin: '#2a1a5a', feet: '#2a1a5a', glove: '#e2d0ff', belt: '#b6f0ff', band: null, build: 0.84, height: 1, robe: '#5a3ab8', weapon: 'wand' } },
+    { id: 'mortis', name: 'Mortis Grimbell', title: 'Bone-Rattle Necromancer', style: 'magic', magic: true, blurb: 'Tosses bones, then drains your life force to heal himself.',
+      stats: { power: 5, speed: 4, defence: 4, hp: 5, special: 8 }, aggr: 0.55,
+      light: PR({ name: 'Bone Toss', anim: 'cast', proj: 'bone', dmg: 5, speed: 9 }), heavy: H({ name: 'Grave Claw', anim: 'chop', range: 84 }),
+      sp: S('drain', 'Soul Drain', '#9dff6a'),
+      look: { skin: '#b8c4a8', hair: '#1a1a1a', hairStyle: 'skullhood', hat: '#2a2430', top: '#2a2430', sleeve: '#2a2430', pants: '#2a2430', shin: '#2a2430', feet: '#1a1a1a', glove: '#b8c4a8', belt: '#9dff6a', band: null, build: 0.9, height: 1.04, robe: '#2a2430', weapon: 'scythe', cape: '#4a1a3a' } },
+    // ---- secret boss ----
+    { id: 'kaiser', name: 'Eclipse Kaiser', title: 'Tyrant of the Black Sun', style: 'mixed', boss: true, blurb: 'Secret boss. Armoured, enormous and wreathed in dark fire.',
+      stats: { power: 6, speed: 6, defence: 6, hp: 7, special: 6 }, aggr: 0.7,
+      light: L({ name: 'Gauntlet Strike', anim: 'punch', range: 82, dmg: 6 }), heavy: PR({ name: 'Dark Orb', anim: 'cast', proj: 'dark', dmg: 10, speed: 9, startup: 14, size: 38 }),
+      sp: S('nova', 'Eclipse Nova', '#c04aff'),
+      look: { skin: '#6a5a7a', hair: '#ffd23d', hairStyle: 'helm', hat: '#2a2236', top: '#2a2236', sleeve: '#3a2e4a', pants: '#2a2236', shin: '#3a2e4a', feet: '#ffd23d', glove: '#ffd23d', belt: '#ffd23d', band: null, build: 1.3, height: 1.15, cape: '#8a1a3a', aura: '#c04aff' } },
   ];
+  ROSTER.forEach((d, i) => { d.idx = i; if (!d.style) d.style = 'melee'; });
+  const BASE_COUNT = 8, BOSS_IDX = ROSTER.length - 1;
 
   const maxHpOf = (d) => 70 + d.stats.hp * 8;
   const frameScale = (d) => 1.25 - d.stats.speed * 0.05;
+  const isRanged = (d) => d.style === 'ranged' || d.style === 'magic';
 
   function newFighter(idx, side) {
     const def = ROSTER[idx];
     return { idx, def, side, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
       hp: maxHpOf(def), maxHp: maxHpOf(def), meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
-      hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, walked: 0,
-      walkSpd: 1.6 + def.stats.speed * 0.22, dmgDealt: 0 };
+      hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
+      walkSpd: 1.6 + def.stats.speed * 0.22, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
   }
 
   function createMatch(i, j, seed, opts) {
     opts = opts || {};
     const m = { ids: [i, j], seed: seed >>> 0, rng: makeRng(seed), headless: !!opts.headless, events: [],
-      f: [newFighter(i, 0), newFighter(j, 1)], projectiles: [], round: 1, clock: 0, phase: 'intro', phaseT: 0,
-      tick: 0, atkCounter: 0, winner: -1, roundLog: [] };
+      f: [newFighter(i, 0), newFighter(j, 1)], projectiles: [], projId: 0, round: 1, clock: 0, phase: 'intro', phaseT: 0,
+      tick: 0, atkCounter: 0, winner: -1, roundLog: [], farTicks: 0, fightTicks: 0 };
     m.phaseT = m.headless ? 0 : INTRO_T;
     emit(m, { type: 'round', round: 1 });
     return m;
@@ -103,7 +164,7 @@
   function resetRound(m) {
     for (const f of m.f) {
       Object.assign(f, { x: f.side === 0 ? 300 : 500, y: 0, vx: 0, face: f.side === 0 ? 1 : -1, hp: f.maxHp, meter: 0,
-        state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1, seenAtk: -1 });
+        state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1, seenAtk: -1, seenProj: -1, roundDmgTaken: 0 });
     }
     m.projectiles.length = 0; m.clock = 0;
   }
@@ -119,8 +180,9 @@
 
   function threatens(o, f, d) {
     if (o.state !== 'attack' || o.phase !== 'startup') return false;
-    const mv = o.move; const reach = mv.reach || mv.range;
-    return reach > 1000 || d < reach + 30;
+    const mv = o.move; if (mv.proj || mv.strike) return false;
+    const reach = mv.reach || mv.range;
+    return reach < 1000 && d < reach + 30;
   }
 
   function startAttack(m, f, kind) {
@@ -132,25 +194,60 @@
     if (kind === 'special') { f.meter = 0; emit(m, { type: 'special', who: f.side, name: mv.name }); }
   }
 
+  function startJump(f, fwd) {
+    f.state = 'jump'; f.t = 0; f.jumpT = 36; f.jvx = f.face * fwd;
+  }
+
   function ai(m, f, o) {
     if (!actionable(f)) return;
-    const r = m.rng, d = Math.abs(o.x - f.x), st = f.def.stats;
+    const r = m.rng, d = Math.abs(o.x - f.x), st = f.def.stats, ranged = isRanged(f.def);
     if (threatens(o, f, d) && o.atkId !== f.seenAtk) {
       f.seenAtk = o.atkId;
       if (r() < 0.1 + st.defence * 0.055) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
+    }
+    // incoming projectile: block it, jump it, or eat it
+    for (const p of m.projectiles) {
+      if (p.owner === f.side || p.id <= f.seenProj) continue;
+      const gap = (f.x - p.x) * p.dir;
+      if (gap > 0 && gap < 170) {
+        f.seenProj = p.id;
+        const x = r(), pb = 0.06 + st.defence * 0.045, pj = 0.08 + st.speed * 0.035;
+        if (x < pb) { f.state = 'block'; f.blockT = 16 + Math.floor(r() * 10); return; }
+        if (x < pb + pj && f.state !== 'block') { startJump(f, ranged ? 0 : 2.6); return; }
+        break;
+      }
+    }
+    // spell marker under my feet: try to step out
+    if (o.state === 'attack' && o.move && o.move.strike && o.phase === 'active' && o.atkId !== f.seenAtk && Math.abs(f.x - o.strikeX) < o.move.radius + 10) {
+      f.seenAtk = o.atkId;
+      if (r() < 0.25 + st.speed * 0.04) { const away = f.x >= o.strikeX ? 1 : -1; f.state = 'walk'; f.walkDir = away * f.face; f.think = 22; return; }
     }
     if (f.state === 'block') { if (--f.blockT > 0) return; f.state = 'idle'; }
     if (--f.think > 0) return;
     f.think = Math.round((16 - st.speed) * 0.9 + r() * 10);
     const sp = f.def.sp, lr = f.def.light.range, hr = f.def.heavy.range, ag = f.def.aggr;
     if (f.meter >= 100 && d <= sp.range && r() < 0.6) return startAttack(m, f, 'special');
+    const wallBehind = (f.face === 1 && f.x < WALL_L + 60) || (f.face === -1 && f.x > WALL_R - 60);
     let act;
-    if (d <= lr + 4) act = pick(r, [['light', 3 * ag], ['heavy', 2.2 * ag], ['block', 0.16 * st.defence], ['back', 0.7], ['wait', 0.5]]);
-    else if (d <= hr + 4) act = pick(r, [['heavy', 2 * ag], ['in', 1.8], ['wait', 0.7], ['back', 0.35]]);
-    else act = pick(r, [['in', 3 * ag + 1], ['wait', 0.7], ['back', 0.35]]);
+    if (ranged) {
+      const meleeL = lr < 1000, meleeH = hr < 1000;
+      if (d < 150) {
+        if (wallBehind && r() < 0.5) { startJump(f, 4.6); return; } // hop over to escape the corner
+        act = pick(r, [['back', wallBehind ? 0.15 : 2.4], ['light', meleeL && d <= lr + 4 ? 1.6 : 0.6], ['heavy', meleeH && d <= hr + 4 ? 1.4 : 0.4], ['block', 0.14 * st.defence]]);
+      } else if (d < 480) act = pick(r, [['light', 2 * ag * (meleeL ? 0.2 : 1)], ['heavy', 1.4 * ag * (meleeH ? 0.2 : 1)], ['back', d < 240 && !wallBehind ? 1.2 : 0.15], ['in', meleeL && meleeH ? 0.2 : 0.1], ['wait', 0.5]]);
+      else act = pick(r, [['in', 1.4], ['light', meleeL ? 0 : 1], ['heavy', meleeH ? 0 : 0.6]]);
+    } else {
+      const chase = isRanged(o.def);
+      const hm = hr < 1000;
+      if (d <= lr + 4) act = pick(r, [['light', 3 * ag], ['heavy', hm ? 2.2 * ag : 0], ['block', 0.16 * st.defence], ['back', chase ? 0.2 : 0.7], ['wait', 0.5]]);
+      else if (hm && d <= hr + 4) act = pick(r, [['heavy', 2 * ag], ['in', 1.8], ['wait', 0.7], ['back', 0.35]]);
+      else act = pick(r, [['in', 3 * ag + 1 + (chase ? 1.2 : 0)], ['jumpin', chase && d > 200 ? 0.5 : 0], ['wait', 0.7], ['back', chase ? 0 : 0.35],
+        ['light', lr > 1000 ? 1.2 : 0], ['heavy', hr > 1000 ? 0.8 : 0]]);
+    }
     if (act === 'light' || act === 'heavy') startAttack(m, f, act);
     else if (act === 'block') { f.state = 'block'; f.blockT = 10 + Math.floor(r() * 14); }
     else if (act === 'in' || act === 'back') { f.state = 'walk'; f.walkDir = act === 'in' ? 1 : -1; }
+    else if (act === 'jumpin') startJump(f, 3.6);
     else f.state = 'idle';
   }
 
@@ -163,10 +260,20 @@
         f.x += dx; f.walked += Math.abs(dx);
         break;
       }
-      case 'hit': case 'blockstun': if (--f.t <= 0) { f.state = 'idle'; f.think = 4; } break;
+      case 'jump': {
+        f.t++; f.x += f.jvx; f.y = Math.sin(Math.PI * Math.min(1, f.t / f.jumpT)) * 110;
+        if (f.t >= f.jumpT) { f.y = 0; f.state = 'idle'; f.think = 3; }
+        break;
+      }
+      case 'hit': case 'blockstun': if (--f.t <= 0) { f.state = 'idle'; f.think = 4; } if (f.y > 0) f.y = Math.max(0, f.y - 6); break;
       case 'down': if (--f.t <= 0) { f.state = 'idle'; f.invuln = 12; f.think = 6; } break;
       case 'attack': advanceAttack(m, f, o); break;
     }
+  }
+
+  function spawnProj(m, f, mv, kind) {
+    m.projectiles.push({ id: ++m.projId, owner: f.side, x: f.x + f.face * 46, y: mv.py || 104, dir: f.face, speed: mv.speed, mv, kind, size: mv.size || 30, life: 160, special: f.kind === 'special' });
+    emit(m, { type: 'proj', who: f.side, kind });
   }
 
   function advanceAttack(m, f, o) {
@@ -176,10 +283,9 @@
       if (type === 'teleport') { f.invuln = 2; f.alpha = Math.max(0, 1 - f.t / f.pd[0]); }
       if (f.t >= f.pd[0]) {
         f.phase = 'active'; f.t = 0;
-        if (type === 'projectile') {
-          m.projectiles.push({ owner: f.side, x: f.x + f.face * 50, y: 104, dir: f.face, speed: mv.speed, mv, life: 140 });
-          emit(m, { type: 'proj', who: f.side });
-        } else if (type === 'teleport') {
+        if (mv.proj && type !== 'barrage') spawnProj(m, f, mv, mv.proj);
+        else if (mv.strike) { f.strikeX = o.x; emit(m, { type: 'mark', who: f.side, x: o.x, kind: type }); }
+        else if (type === 'teleport') {
           const side = o.x > f.x ? 1 : -1;
           let nx = o.x + side * 64;
           if (nx < WALL_L || nx > WALL_R) nx = o.x - side * 64;
@@ -192,6 +298,7 @@
       if (type === 'spin') f.x += f.face * mv.move;
       if (type === 'dash') f.x += f.face * mv.move;
       if (type === 'flip') f.y = Math.sin(Math.PI * Math.min(1, f.t / f.pd[1])) * 95;
+      if (type === 'barrage' && (f.t === 1 || f.t === 7 || f.t === 13)) spawnProj(m, f, mv, 'bullet');
       if (f.t >= f.pd[1]) { f.phase = 'recovery'; f.t = 0; f.y = 0; }
       return;
     }
@@ -204,7 +311,7 @@
       }
       if (f.t === Math.round(tt * 0.95)) {
         const dmg = mv.dmg * powerMul(f) * defMul(o) * specialMul(f) * (0.9 + m.rng() * 0.2);
-        o.hp -= dmg; o.y = 0; o.state = 'down'; o.t = 46; f.dmgDealt += dmg;
+        o.hp -= dmg; o.roundDmgTaken += dmg; o.y = 0; o.state = 'down'; o.t = 46; f.dmgDealt += dmg;
         o.meter = Math.min(100, o.meter + dmg * 0.8);
         emit(m, { type: 'hit', x: o.x, y: 10, big: true, slam: true, blocked: false, dmg, who: f.side });
       }
@@ -222,11 +329,17 @@
   function collectHits(m, f, o, hits) {
     if (f.state !== 'attack' || f.phase !== 'active' || untouchable(o)) return;
     const mv = f.move, type = f.kind === 'special' ? mv.type : '';
-    if (type === 'projectile') return;
+    if (mv.proj) return;
+    if (mv.strike) {
+      if (mv.strike.indexOf(f.t) < 0) return;
+      emit(m, { type: 'strike', who: f.side, x: f.strikeX, kind: type });
+      if (Math.abs(o.x - f.strikeX) < mv.radius && o.y < 60) hits.push({ att: f, def: o, mv, special: true, heavy: true });
+      return;
+    }
     if (mv.every) { if (f.t % mv.every !== 0) return; }
     else if (f.hitDone) return;
     const d = Math.abs(o.x - f.x), reach = mv.reach || mv.range;
-    if (d > reach || (o.x - f.x) * f.face < -12) return;
+    if (d > reach || (!mv.radial && (o.x - f.x) * f.face < -12)) return;
     if (type === 'grab' && o.y > 20) return;
     if (!mv.every) f.hitDone = true;
     hits.push({ att: f, def: o, mv, special: f.kind === 'special', grab: type === 'grab', heavy: f.kind !== 'light' });
@@ -242,33 +355,39 @@
     }
     const blocked = (o.state === 'block' || o.state === 'blockstun') && !mv.unblockable;
     let dmg = mv.dmg * powerMul(f) * defMul(o) * (h.special ? specialMul(f) : 1) * (0.9 + m.rng() * 0.2);
+    const dir = mv.radial || mv.strike ? (o.x >= (mv.strike ? f.strikeX : f.x) ? 1 : -1) : h.proj ? h.dir : f.face;
     if (blocked) {
-      dmg *= 0.15; o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = f.face * 3;
+      dmg *= 0.15; o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
       o.meter = Math.min(100, o.meter + 3); f.meter = Math.min(100, f.meter + 2);
     } else {
-      o.hp -= dmg; o.state = 'hit'; o.t = mv.stun; o.vx = f.face * mv.knock * 0.35; o.y = 0; o.alpha = 1;
+      o.hp -= dmg; o.state = 'hit'; o.t = mv.stun; o.vx = dir * mv.knock * 0.35; o.alpha = 1;
       o.phase = ''; o.move = null;
       f.meter = Math.min(100, f.meter + dmg * 1.2 * (0.6 + f.def.stats.special * 0.08));
       o.meter = Math.min(100, o.meter + dmg * 0.8);
       if (mv.type === 'dash' && f.state === 'attack') { f.phase = 'recovery'; f.t = 0; }
+      if (mv.type === 'drain') f.hp = Math.min(f.maxHp, f.hp + dmg * 0.6);
     }
+    o.roundDmgTaken += dmg;
     f.dmgDealt += dmg;
-    emit(m, { type: 'hit', x: h.proj ? h.px : o.x - f.face * 8, y: mv.anim === 'sweep' ? 30 : 115, blocked, big: h.heavy && !blocked, dmg, who: f.side });
+    emit(m, { type: 'hit', x: h.proj ? h.px : mv.strike ? o.x : o.x - dir * 8, y: mv.anim === 'sweep' ? 30 : mv.strike ? 90 : 115, blocked, big: h.heavy && !blocked, dmg, who: f.side, kind: h.kind });
   }
 
   function projectileTick(m, hits) {
     const ps = m.projectiles;
     for (const p of ps) { p.x += p.dir * p.speed; p.life--; }
     for (let i = 0; i < ps.length; i++) for (let k = i + 1; k < ps.length; k++) {
-      if (ps[i].owner !== ps[k].owner && Math.abs(ps[i].x - ps[k].x) < 30) { ps[i].life = 0; ps[k].life = 0; emit(m, { type: 'clash', x: ps[i].x }); }
+      if (ps[i].life > 0 && ps[k].life > 0 && ps[i].owner !== ps[k].owner && Math.abs(ps[i].x - ps[k].x) < 30) {
+        if (ps[i].kind !== 'spirit') ps[i].life = 0; if (ps[k].kind !== 'spirit') ps[k].life = 0;
+        emit(m, { type: 'clash', x: ps[i].x });
+      }
     }
     for (const p of ps) {
       if (p.life <= 0) continue;
       const o = m.f[1 - p.owner];
       if (untouchable(o) || o.y > 40) continue;
-      if (Math.abs(o.x - p.x) < 34) {
+      if (Math.abs(o.x - p.x) < p.size) {
         p.life = 0;
-        hits.push({ att: m.f[p.owner], def: o, mv: p.mv, special: true, proj: true, heavy: true, px: p.x });
+        hits.push({ att: m.f[p.owner], def: o, mv: p.mv, special: p.special, proj: true, heavy: p.special || p.mv.dmg >= 8, px: p.x, dir: p.dir, kind: p.kind });
       }
     }
     m.projectiles = ps.filter((p) => p.life > 0 && p.x > 0 && p.x < 800);
@@ -299,18 +418,19 @@
     const [a, b] = m.f;
     m.f[winner].wins++;
     const hpPct = [Math.max(0, a.hp) / a.maxHp, Math.max(0, b.hp) / b.maxHp];
-    m.roundLog.push({ round: m.round, winner, how, hp: hpPct, clock: m.clock });
+    m.roundLog.push({ round: m.round, winner, how, hp: hpPct, clock: m.clock, flawless: m.f[winner].roundDmgTaken === 0 });
     m.phase = 'roundEnd'; m.phaseT = m.headless ? 0 : ROUND_END_T;
     m.projectiles.length = 0;
-    emit(m, { type: how, winner, round: m.round });
+    emit(m, { type: how, winner, round: m.round, flawless: m.f[winner].roundDmgTaken === 0 });
   }
 
   function fightTick(m) {
     const [a, b] = m.f;
     for (const f of m.f) {
       const o = m.f[1 - f.side];
-      const busy = f.state === 'thrown' || f.state === 'down' || f.state === 'ko' || (f.state === 'attack' && f.phase !== 'recovery');
+      const busy = f.state === 'thrown' || f.state === 'down' || f.state === 'ko' || f.state === 'jump' || (f.state === 'attack' && f.phase !== 'recovery');
       if (!busy && Math.abs(o.x - f.x) > 2) f.face = o.x > f.x ? 1 : -1;
+      if (f.def.magic && f.meter < 100) f.meter = Math.min(100, f.meter + 0.13);
     }
     if (m.clock & 1) { ai(m, b, a); ai(m, a, b); } else { ai(m, a, b); ai(m, b, a); }
     advance(m, a, b); advance(m, b, a);
@@ -319,7 +439,7 @@
     projectileTick(m, hits);
     for (const h of hits) applyHit(m, h);
     physics(m);
-    m.clock++;
+    m.clock++; m.fightTicks++; if (Math.abs(a.x - b.x) > FAR) m.farTicks++;
     const aDead = a.hp <= 0, bDead = b.hp <= 0;
     if (aDead || bDead) {
       let w;
@@ -350,7 +470,7 @@
       for (const f of m.f) {
         if (f.state === 'ko') { f.t++; f.x += f.vx; f.vx *= 0.9; f.x = Math.min(WALL_R, Math.max(WALL_L, f.x)); }
         else {
-          if (f.state === 'attack' || f.state === 'hit' || f.state === 'blockstun' || f.state === 'walk' || f.state === 'block') { f.state = 'idle'; f.phase = ''; }
+          if (f.state === 'attack' || f.state === 'hit' || f.state === 'blockstun' || f.state === 'walk' || f.state === 'block' || f.state === 'jump') { f.state = 'idle'; f.phase = ''; }
           if (f.state === 'thrown') { f.state = 'down'; f.t = 40; f.y = 0; }
           if (f.state === 'down' && --f.t <= 0) f.state = 'idle';
           f.y = 0; f.alpha = 1; f.x += f.vx; f.vx *= 0.82;
@@ -375,17 +495,57 @@
     return m;
   }
 
-  const HOUSE_EDGE = 0.05;
+  // ---------- odds, bonus bets and scout insights (all from the same simulation) ----------
+  const HOUSE_EDGE = 0.05, MIN_BONUS_P = 0.04; // bonus bets are only offered when the sims give them a real chance
   function oddsFromProb(p) {
-    const pc = Math.min(0.97, Math.max(0.03, p));
-    return Math.max(1.05, Math.floor((1 / pc) * (1 - HOUSE_EDGE) * 100) / 100);
+    const pc = Math.min(0.99, Math.max(0.02, p));
+    return Math.max(1.01, Math.floor((1 / pc) * (1 - HOUSE_EDGE) * 100) / 100);
+  }
+  // compact record of one finished match
+  function recordOf(m) {
+    const last = m.roundLog[m.roundLog.length - 1];
+    return { w: m.winner, ko: last.how === 'ko', time: m.roundLog.some((r) => r.how !== 'ko'),
+      flaw: [m.roundLog.some((r) => r.winner === 0 && r.flawless), m.roundLog.some((r) => r.winner === 1 && r.flawless)],
+      far: m.fightTicks ? m.farTicks / m.fightTicks : 0, r1: m.roundLog[0].winner, rounds: m.roundLog.length };
+  }
+  const BET_TYPES = {
+    win: { name: 'Winner', desc: (n) => n + ' wins the match' },
+    ko: { name: 'Wins by K.O.', desc: (n) => n + ' wins and the final round ends in a K.O.' },
+    flawless: { name: 'Flawless round', desc: (n) => n + ' wins a round without taking any damage' },
+    time: { name: 'Goes to time', desc: () => 'At least one round goes the full 30 seconds' },
+  };
+  function betWins(type, pick, rec) {
+    if (type === 'win') return rec.w === pick;
+    if (type === 'ko') return rec.w === pick && rec.ko;
+    if (type === 'flawless') return rec.flaw[pick];
+    if (type === 'time') return rec.time;
+    return false;
+  }
+  function summarise(recs, names) {
+    const n = recs.length, cnt = (fn) => recs.reduce((s, r) => s + (fn(r) ? 1 : 0), 0);
+    const prob = (k) => (k + 1) / (n + 2);
+    const out = { n, p: [], odds: [], bets: {} };
+    const w0 = cnt((r) => r.w === 0);
+    out.p = [prob(w0), 1 - prob(w0)]; out.odds = [oddsFromProb(out.p[0]), oddsFromProb(out.p[1])];
+    for (const type of Object.keys(BET_TYPES)) {
+      out.bets[type] = [0, 1].map((side) => { const p = prob(cnt((r) => betWins(type, side, r))); return { p, odds: oddsFromProb(p), avail: type === 'win' || (p >= MIN_BONUS_P && p <= 0.96) }; });
+    }
+    // scout insights: true statements taken straight from these simulations
+    const ins = [];
+    const pct = (a, b) => Math.round((a / b) * 100);
+    const far = recs.filter((r) => r.far > 0.5), close = recs.filter((r) => r.far < 0.2);
+    if (far.length >= 30) { const w = far.filter((r) => r.w === 0).length, lead = w * 2 >= far.length ? 0 : 1; ins.push(`Fights that stay at long range (${far.length} of ${n} sims): ${names[lead]} wins ${pct(lead === 0 ? w : far.length - w, far.length)}%.`); }
+    if (close.length >= 30) { const w = close.filter((r) => r.w === 0).length, lead = w * 2 >= close.length ? 0 : 1; ins.push(`Fights that stay up close (${close.length} of ${n} sims): ${names[lead]} wins ${pct(lead === 0 ? w : close.length - w, close.length)}%.`); }
+    for (const s of [0, 1]) { const r1 = recs.filter((r) => r.r1 === s); if (r1.length >= 30) ins.push(`When ${names[s]} takes round 1 (${r1.length} sims), they win the match ${pct(r1.filter((r) => r.w === s).length, r1.length)}% of the time.`); }
+    ins.push(`${pct(cnt((r) => r.time), n)}% of sims had a round go to the timer; ${pct(cnt((r) => r.rounds === 3), n)}% went to a deciding round 3.`);
+    for (const s of [0, 1]) { const wins = recs.filter((r) => r.w === s); if (wins.length >= 30) ins.push(`When ${names[s]} wins, ${pct(wins.filter((r) => r.ko).length, wins.length)}% of the time they finish with a K.O.`); }
+    out.insights = ins;
+    return out;
   }
   function estimate(i, j, n, seedFn) {
-    let w0 = 0;
-    for (let k = 0; k < n; k++) if (simulateMatch(i, j, seedFn()).winner === 0) w0++;
-    const p0 = (w0 + 1) / (n + 2);
-    return { p: [p0, 1 - p0], odds: [oddsFromProb(p0), oddsFromProb(1 - p0)], n };
+    const recs = []; for (let k = 0; k < n; k++) recs.push(recordOf(simulateMatch(i, j, seedFn())));
+    return summarise(recs, [ROSTER[i].name, ROSTER[j].name]);
   }
 
-  return { ROSTER, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, makeRng, createMatch, step, simulateMatch, estimate, oddsFromProb, maxHpOf };
+  return { SIM_VERSION, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
 });
