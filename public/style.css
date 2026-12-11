@@ -197,3 +197,4 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .hallrow{display:flex;align-items:center;gap:8px;background:linear-gradient(#3a2470,#24164a);border:3px solid #16121f;border-radius:14px;padding:6px;margin-bottom:8px}
 .hallrow canvas{width:64px;height:70px;flex:0 0 64px;border-radius:10px;background:#2a1858}.hallrow .rank{font-weight:900;font-size:18px;width:22px;text-align:center;color:#ffd23d}
 .hallrow .tx{flex:1;min-width:0;display:flex;flex-direction:column}.hallrow .tx span{font-size:11px;color:#cdb8ff}.hstreak{font-size:22px;font-weight:900;color:#ffd23d}
+#champScreen .subhead .backBtn{white-space:nowrap;flex:0 0 auto}#champHead{font-size:18px;text-align:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}

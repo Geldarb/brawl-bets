@@ -630,9 +630,9 @@
     $('resultModal').classList.add('show');
   }
   function renderHall(el) {
-    $('champHead').textContent = '🏛 Hall of Champions';
+    $('champHead').textContent = '🏛 Hall of Champs';
     el.innerHTML = '<div class="beststreak">Best streak: <b>' + (save.bestStreak || 0) + '</b></div>' +
-      (save.hall.length ? save.hall.map((h, i) => '<div class="hallrow"><span class="rank">' + (i + 1) + '</span><canvas data-hall="' + i + '" width="120" height="132"></canvas><div class="tx"><b>' + esc(h.name) + '</b><span>' + C.STYLES.find((s) => s.k === h.style).n + ' · ' + h.perks + ' perks · ' + h.moves + ' moves · ' + h.earned + ' coins</span><span>' + new Date(h.t).toLocaleDateString('en-GB') + '</span></div><div class="hstreak">🔥' + h.streak + '</div></div>').join('') : '<div class="cnote center">No champions yet. Build one!</div>') +
+      (save.hall.length ? save.hall.map((h, i) => '<div class="hallrow"><span class="rank">' + (i + 1) + '</span><canvas data-hall="' + i + '" width="120" height="132"></canvas><div class="tx"><b>' + esc(h.name) + '</b><span>' + C.STYLES.find((s) => s.k === h.style).n + ' · ' + h.perks + (h.perks === 1 ? ' perk · ' : ' perks · ') + h.moves + (h.moves === 1 ? ' move · ' : ' moves · ') + h.earned + ' coins</span><span>' + new Date(h.t).toLocaleDateString('en-GB') + '</span></div><div class="hstreak">🔥' + h.streak + '</div></div>').join('') : '<div class="cnote center">No champions yet. Build one!</div>') +
       '<button class="bigbtn" id="cNew">' + (save.champ ? 'Back to my run' : 'NEW CHAMPION') + '</button>';
     $('cNew').onclick = () => openChamp(save.champ ? 'hub' : 'create');
     el.querySelectorAll('[data-hall]').forEach((cv) => { const h = save.hall[+cv.dataset.hall], g = cv.getContext('2d'); Art.drawFighter(g, { look: C.lookOf(h) }, Art.POSES.idle, 60, 126, 0.56, 1, { time: 0 }); });
