@@ -173,13 +173,16 @@
       return { x: jump ? f.x : p.x + (f.x - p.x) * alpha, y: jump ? f.y : p.y + (f.y - p.y) * alpha };
     });
     // camera: frame both fighters, eased so it never jitters
-    const mid = (pos[0].x + pos[1].x) / 2, gap = Math.abs(pos[0].x - pos[1].x);
-    const vwT = Math.max(340, Math.min(640, gap + 240));
+    // frame both bodies (a knocked-down fighter lies ~170 units behind their feet)
+    let lo = Infinity, hi = -Infinity;
+    match.f.forEach((f, i) => { const down = f.state === 'ko' || f.state === 'down'; const x2 = down ? pos[i].x - f.face * 170 : pos[i].x; lo = Math.min(lo, pos[i].x, x2); hi = Math.max(hi, pos[i].x, x2); });
+    const mid = (lo + hi) / 2, gap = hi - lo;
+    const vwT = Math.max(340, Math.min(700, gap + 240));
     if (!cam) cam = { x: mid, vw: vwT };
     const k = 1 - Math.exp(-dt * 3.2 * Math.min(speed, 2));
     cam.vw += (vwT - cam.vw) * k;
-    const half = cam.vw / 2; const tx = Math.max(half, Math.min(800 - half, mid));
-    cam.x += (tx - cam.x) * k; cam.x = Math.max(half, Math.min(800 - half, cam.x));
+    const half = cam.vw / 2; const tx = Math.max(half - 120, Math.min(920 - half, mid));
+    cam.x += (tx - cam.x) * k;
     let scale = W / cam.vw; scale = Math.min(scale, (Hh * 0.78) / 290);
     const groundY = Math.round(Hh * 0.82);
     let sxOff = 0, syOff = 0;
