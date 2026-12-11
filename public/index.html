@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.2">
+<link rel="stylesheet" href="style.css?v=0.3">
 </head>
 <body>
 <div id="app">
@@ -45,6 +45,7 @@
       <div class="returns" id="returns">Pick a fighter and a stake</div>
       <button id="fightBtn" class="bigbtn" disabled>FIGHT!</button>
       <div class="scout"><button id="scoutBtn" class="smallbtn">🔍 Scout report <small>25</small></button><div id="scoutText"></div></div>
+      <button id="champBtn" class="champbtn">👑 Champion Mode <small>build a fighter, survive the gauntlet</small></button>
       <div class="navrow">
         <button id="shopBtn" class="navbtn">🛒 Shop</button>
         <button id="trophyBtn" class="navbtn">🏆 Trophies</button>
@@ -52,7 +53,7 @@
       </div>
       <div class="row-foot">
         <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
-        <span class="ver">v0.2</span>
+        <span class="ver">v0.3</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -84,6 +85,11 @@
       <button id="ffBtn" class="ffbtn">▶ 1x</button>
     </div>
     <div class="feed" id="feed"></div>
+  </main>
+
+  <main id="champScreen" class="screen">
+    <div class="subhead"><button class="backBtn smallbtn">← Back</button><b id="champHead">Champion Mode</b><span class="coins mini"><span class="coin"></span><b id="champCoins">0</b></span></div>
+    <div class="panel-scroll" id="champBody"></div>
   </main>
 
   <main id="shopScreen" class="screen">
@@ -118,8 +124,9 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/sim.js?v=0.2"></script>
-<script src="js/art.js?v=0.2"></script>
-<script src="js/main.js?v=0.2"></script>
+<script src="js/sim.js?v=0.3"></script>
+<script src="js/art.js?v=0.3"></script>
+<script src="js/champ.js?v=0.3"></script>
+<script src="js/main.js?v=0.3"></script>
 </body>
 </html>

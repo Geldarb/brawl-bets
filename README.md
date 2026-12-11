@@ -11,3 +11,8 @@ An original browser game by Bradley Errock: two random cartoon fighters, both co
 Run locally: `node server.js` then open http://localhost:3000. Tests: `node tests/calibration.js`.
 
 v0.2
+
+## v0.3
+- **Champion Mode**: build a fighter (12 styles, 3 fight brains, look builder, 10 stat points) and survive an endless best-of-3 gauntlet. Each win pays 10 + 5 × streak coins, gives +3 stat points and a pick of 3 perks (18 perks). Every 3 wins you learn 1 of 3 moves from other styles. A boss turns up every 10th fight. One loss ends the run and it goes into the Hall of Champions. Win chances are an honest 300-fight Monte Carlo using your real stats, perks and moves.
+- Rebalance: fixed a melee-AI bug (fighters with a projectile jab never walked in), and retuned Mortis, Pyra, Vex, Hiro, Guru, Borya, Rook and Wren. Normal-roster win rates are now 46–57% (were 38–64%).
+- Bigger shop thumbnails.

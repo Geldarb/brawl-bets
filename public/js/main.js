@@ -1,8 +1,8 @@
-/* Brawl Bets v0.2 - UI, betting, shop, coins and the fight renderer loop. */
+/* Brawl Bets v0.3 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.2';
-  const Sim = window.BBSim, Art = window.BBArt;
+  const VERSION = '0.3';
+  const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
   const START_COINS = 100, TOPUP = 100, MC_SIMS = 400, SCOUT_COST = 25, BOSS_CHANCE = 0.1;
@@ -23,7 +23,7 @@
 
   // ---------- save + migration ----------
   function blankSave(coins) {
-    return { v: 2, coins, bet: null, peak: coins, stats: { fights: 0, won: 0, lost: 0, best: 0 }, owned: [], sel: { outfit: {}, pose: 'win', taunt: null, fx: 'classic' }, history: [], records: {}, h2h: {}, muted: false };
+    return { v: 3, coins, bet: null, champ: null, hall: [], bestStreak: 0, peak: coins, stats: { fights: 0, won: 0, lost: 0, best: 0 }, owned: [], sel: { outfit: {}, pose: 'win', taunt: null, fx: 'classic' }, history: [], records: {}, h2h: {}, muted: false };
   }
   let migrateNote = null;
   function loadSave() {
@@ -69,7 +69,7 @@
   $('muteBtn').onclick = () => { save.muted = !save.muted; persist(); renderMute(); };
 
   // ---------- screens + modals ----------
-  function show(id) { ['betScreen', 'fightScreen', 'shopScreen', 'trophyScreen', 'statsScreen'].forEach((s) => $(s).classList.toggle('active', s === id)); }
+  function show(id) { ['betScreen', 'fightScreen', 'shopScreen', 'trophyScreen', 'statsScreen', 'champScreen'].forEach((s) => $(s).classList.toggle('active', s === id)); }
   let msgCb = null;
   function showMsg(title, body, btn, cb) { $('msgTitle').textContent = title; $('msgBody').innerHTML = body; $('msgBtn').textContent = btn || "Let's go!"; msgCb = cb || null; $('msgModal').classList.add('show'); }
   $('msgBtn').onclick = () => { $('msgModal').classList.remove('show'); const cb = msgCb; msgCb = null; if (cb) cb(); checkBroke(); };
@@ -173,12 +173,12 @@
   $('shopBtn').onclick = () => { renderShop(); show('shopScreen'); };
   $('trophyBtn').onclick = () => { renderTrophies(); show('trophyScreen'); };
   $('statsBtn').onclick = () => { if (owns('e:stats')) { renderStats(); show('statsScreen'); } else { shopTab = 'extras'; renderShop(); show('shopScreen'); } };
-  document.querySelectorAll('.backBtn').forEach((b) => { b.onclick = () => { show('betScreen'); renderBet(); }; });
+  document.querySelectorAll('.backBtn').forEach((b) => { b.onclick = () => { if (champView === 'hall' && $('champScreen').classList.contains('active') && save.champ) { openChamp('hub'); return; } show('betScreen'); renderBet(); }; });
 
   // ---------- shop ----------
   let shopTab = 'fighters';
   document.querySelectorAll('#shopTabs button').forEach((b) => { b.onclick = () => { shopTab = b.dataset.tab; renderShop(); }; });
-  function thumb(idx) { const c = document.createElement('canvas'); c.width = 96; c.height = 104; const g = c.getContext('2d'); Art.drawFighter(g, defOf(idx), Art.POSES.idle, 48, 98, 0.46 / (R[idx].look.height || 1), 1, {}); return c; }
+  function thumb(idx) { const c = document.createElement('canvas'); c.width = 168; c.height = 184; const g = c.getContext('2d'); Art.drawFighter(g, defOf(idx), Art.POSES.idle, 84, 176, 0.8 / (R[idx].look.height || 1), 1, {}); return c; }
   function buy(key) {
     const it = CAT.find((c) => c.key === key); if (!it || owns(key) || save.coins < it.price) return false;
     save.owned.push(key); setCoins(save.coins - it.price, false); persist(); return true;
@@ -257,8 +257,9 @@
   function startFight(b) {
     bet = b; match = Sim.createMatch(b.a, b.b, b.seed); speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
     updateFF(); show('fightScreen'); resize();
-    $('nameA').textContent = R[b.a].name; $('nameB').textContent = R[b.b].name;
-    ['A', 'B'].forEach((L, i) => { const mg = !!R[match.ids[i]].magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
+    $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
+    ['A', 'B'].forEach((L, i) => { const mg = !!match.f[i].def.magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
+    if (b.champ) { $('slip').innerHTML = '👑 <b>Champion run</b> · fight ' + (save.champ.wins + 1) + '<br>Win: +' + C.coinsFor(save.champ.wins) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     const backed = R[b.pick === 0 ? b.a : b.b].name;
     $('slip').innerHTML = (b.type === 'time' ? '<b>Goes to time</b>' : 'You backed <b>' + backed + '</b>' + (b.type !== 'win' ? ' · ' + Sim.BET_TYPES[b.type].name : '')) + '<br>' + b.stake + ' coins @ ' + b.odds.toFixed(2) + ' → ' + Math.round(b.stake * b.odds);
     $('feed').innerHTML = '';
@@ -270,7 +271,7 @@
   function announce(text, cls) { const a = $('announce'); a.innerHTML = '<span>' + text + '</span>'; a.className = 'announce ' + (cls || ''); void a.offsetWidth; a.classList.add('show'); }
   function flash(col) { const f = $('flash'); f.style.background = col; f.classList.remove('show'); void f.offsetWidth; f.classList.add('show'); }
   function feed(text) { const el = $('feed'); const d = document.createElement('div'); d.innerHTML = text; el.prepend(d); while (el.children.length > 4) el.lastChild.remove(); }
-  function spBanner(side, name) { const el = side === 0 ? $('spA') : $('spB'); el.textContent = '★ ' + name + '!'; el.style.color = R[match.ids[side]].sp.colour; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+  function spBanner(side, name) { const el = side === 0 ? $('spA') : $('spB'); el.textContent = '★ ' + name + '!'; el.style.color = match.f[side].def.sp.colour; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
   const NUM_WORDS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 
   function hitFx(e) {
@@ -290,17 +291,17 @@
       if (e.type === 'round') { const fin = match.f[0].wins === 1 && match.f[1].wins === 1; announce(fin ? 'FINAL ROUND' : 'ROUND ' + e.round, 'round'); Snd.say(fin ? 'Final round' : 'Round ' + NUM_WORDS[e.round - 1].toLowerCase()); }
       else if (e.type === 'fight') { announce('FIGHT!', 'fight'); Snd.say('Fight!'); }
       else if (e.type === 'ko' || e.type === 'time' || e.type === 'decision') {
-        const wn = R[match.ids[e.winner]].name;
+        const wn = match.f[e.winner].def.name;
         if (e.type === 'ko') { announce(e.flawless ? 'FLAWLESS<br>K.O.!' : 'K.O.!', 'ko'); flash('#fff'); shake = { t: 0.35, amp: 7 }; Snd.ko(); Snd.say(e.flawless ? 'Flawless! K.O.!' : 'K.O.!'); if (save.sel.fx === 'confetti') for (let i = 0; i < 60; i++) { const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 7; fx.push({ k: 'conf', x: match.f[1 - e.winner].x, y: 120, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 4, life: 1.4, max: 1.4, col: ['#ff3d6a', '#ffd23d', '#3dfcff', '#7dff9a', '#c98bff'][i % 5] }); } }
         else { announce(e.type === 'time' ? 'TIME!' : 'DECISION!', 'time'); flash('#8fd8ff'); Snd.say(e.type === 'time' ? 'Time!' : 'Judges decision'); }
         feed('Round ' + e.round + ': <b>' + wn + '</b> ' + (e.type === 'ko' ? 'by K.O.' : 'on time'));
         if (save.sel.taunt) bubbles.push({ side: e.winner, text: save.sel.taunt, life: 2.2 });
       }
-      else if (e.type === 'special') { spBanner(e.who, e.name); feed(R[match.ids[e.who]].name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
+      else if (e.type === 'special') { spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
       else if (e.type === 'hit') hitFx(e);
       else if (e.type === 'proj') Snd.shot();
       else if (e.type === 'mark') markers.push({ x: e.x, kind: e.kind, who: e.who, life: 0.9 });
-      else if (e.type === 'strike') { const col = R[match.ids[e.who]].sp.colour; fx.push({ k: 'strike', x: e.x, kind: e.kind, life: 0.35, max: 0.35, col }); Snd.hit(true); }
+      else if (e.type === 'strike') { const col = match.f[e.who].def.sp.colour; fx.push({ k: 'strike', x: e.x, kind: e.kind, life: 0.35, max: 0.35, col }); Snd.hit(true); }
       else if (e.type === 'smoke') { for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2; fx.push({ k: 'smoke', x: e.x, y: 70 + Math.random() * 60, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.2 + 0.5, life: 0.6, max: 0.6, r: 14 + Math.random() * 12 }); } }
       else if (e.type === 'clash') { for (let i = 0; i < 16; i++) { const a = Math.random() * Math.PI * 2; fx.push({ k: 'spark', x: e.x, y: 104, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, life: 0.35, max: 0.35, col: '#bff' }); } }
       else if (e.type === 'over') overT = 0;
@@ -312,6 +313,7 @@
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)); lastT = now;
     if ($('betScreen').classList.contains('active')) { drawCards(now / 1000); return; }
+    if ($('champScreen').classList.contains('active')) { drawChampCanvases(now / 1000); return; }
     if (!match || !$('fightScreen').classList.contains('active')) return;
     acc += dt * 60 * speed;
     let steps = 0;
@@ -348,13 +350,13 @@
     const toS = (x, y) => [W / 2 + (x - cam.x) * scale, groundY - y * scale];
     // spell target markers on the ground
     markers = markers.filter((mk) => (mk.life -= dt * speed) > 0);
-    for (const mk of markers) { const [mx, my] = toS(mk.x, 0); ctx.strokeStyle = R[match.ids[mk.who]].sp.colour; ctx.lineWidth = 3; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 20); ctx.beginPath(); ctx.ellipse(mx, my, 70 * scale, 12 * scale, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+    for (const mk of markers) { const [mx, my] = toS(mk.x, 0); ctx.strokeStyle = match.f[mk.who].def.sp.colour; ctx.lineWidth = 3; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(time * 20); ctx.beginPath(); ctx.ellipse(mx, my, 70 * scale, 12 * scale, 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
     const over = match.phase === 'over' || match.phase === 'roundEnd';
     const lastW = match.roundLog.length ? match.roundLog[match.roundLog.length - 1].winner : -1;
     const order = match.f[0].state === 'attack' ? [1, 0] : [0, 1];
     const winTag = 'win:' + (save.sel.pose || 'win');
     for (const i of order) {
-      const f = match.f[i], d = defOf(f.idx);
+      const f = match.f[i], d = f.idx >= 0 ? defOf(f.idx) : f.def;
       let mo = null; if (match.phase === 'over') mo = match.winner === i ? winTag : 'lose'; else if (over && lastW === i) mo = winTag;
       const tgt = Art.targetPose(f, time, Math.min(1, acc), mo);
       disp[i] = Art.smoothPose(disp[i], tgt, dt * Math.min(speed, 3));
@@ -373,7 +375,7 @@
   }
 
   function drawProj(p, toS, scale, time) {
-    const [sx, sy] = toS(p.x, p.y), col = R[match.ids[p.owner]].sp.colour, d = p.dir, s = scale, k = p.kind;
+    const [sx, sy] = toS(p.x, p.y), col = match.f[p.owner].def.sp.colour, d = p.dir, s = scale, k = p.kind;
     ctx.save(); ctx.translate(sx, sy); ctx.scale(d, 1); ctx.lineCap = 'round';
     const glow = (r, c) => { const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r); g.addColorStop(0, '#fff'); g.addColorStop(0.4, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); };
     if (k === 'arrow') { ctx.strokeStyle = '#16121f'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-30 * s, 0); ctx.lineTo(20 * s, 0); ctx.stroke(); ctx.strokeStyle = '#c08a4a'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.fillStyle = '#ddd'; ctx.beginPath(); ctx.moveTo(26 * s, 0); ctx.lineTo(16 * s, -6 * s); ctx.lineTo(16 * s, 6 * s); ctx.fill(); ctx.fillStyle = '#9cff6a'; ctx.fillRect(-32 * s, -5 * s, 8 * s, 10 * s); }
@@ -401,7 +403,7 @@
   }
 
   function drawSpecialFx(f, pos, opos, toS, scale, time) {
-    if (f.state !== 'attack' || f.kind !== 'special' || f.phase !== 'active') return;
+    if (f.state !== 'attack' || !f.move || !f.move.type || f.phase !== 'active') return;
     const t = f.move.type, col = f.move.colour; const [sx, sy] = toS(pos.x, pos.y);
     ctx.save();
     if (t === 'spin') { ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.globalAlpha = 0.8; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(sx, sy - (60 + i * 18) * scale, (70 - i * 10) * scale, 14 * scale, 0, time * 12 + i, time * 12 + i + 3.6); ctx.stroke(); } }
@@ -471,9 +473,10 @@
 
   function finishFight() {
     resolved = true;
+    if (bet.champ) return champFinish();
     const b = bet, rec = Sim.recordOf(match), res = settle(b, rec), w = match.winner;
-    $('resTitle').textContent = R[match.ids[w]].name + ' wins!';
-    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + R[match.ids[r.winner]].name + (r.how === 'ko' ? ' by K.O.' : ' on time (' + Math.round(r.hp[r.winner] * 100) + '% vs ' + Math.round(r.hp[1 - r.winner] * 100) + '% HP)') + (r.flawless ? ' ★ Flawless' : '')).join('<br>') +
+    $('resTitle').textContent = match.f[w].def.name + ' wins!';
+    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + match.f[r.winner].def.name + (r.how === 'ko' ? ' by K.O.' : ' on time (' + Math.round(r.hp[r.winner] * 100) + '% vs ' + Math.round(r.hp[1 - r.winner] * 100) + '% HP)') + (r.flawless ? ' ★ Flawless' : '')).join('<br>') +
       (b.type && b.type !== 'win' ? '<br><i>Bet: ' + Sim.BET_TYPES[b.type].desc(R[b.pick === 0 ? b.a : b.b].name) + '</i>' : '');
     const mEl = $('resMoney');
     if (res.won) { mEl.textContent = '+' + res.payout + ' coins!'; mEl.className = 'res-money win'; } else { mEl.textContent = 'Unlucky! −' + b.stake + ' coins'; mEl.className = 'res-money lose'; }
@@ -483,9 +486,167 @@
   }
   $('nextBtn').onclick = () => {
     $('resultModal').classList.remove('show');
+    if (bet && bet.champ) { match = null; bet = null; openChamp(save.champ ? 'hub' : 'hall'); return; }
     match = null; show('betScreen');
     newMatchup(); checkBroke();
   };
+
+
+  // ---------- Champion Mode ----------
+  let champView = 'hub', draft = null, champWin = null, champWinTok = 0;
+  const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => '&#' + ch.charCodeAt(0) + ';');
+  const rndOf = (a) => a[Math.floor(Math.random() * a.length)];
+  const PREV = {};
+  function newDraft() {
+    return { name: '', style: rndOf(C.STYLES).k, behave: 'aggressive', stats: { power: 3, speed: 3, defence: 3, hp: 3, special: 3 },
+      look: { face: rndOf(C.LOOK.face)[0], hair: rndOf(C.LOOK.hair.slice(0, 8))[0], top: 'gi', bottom: 'trousers', weapon: '', acc: { band: true, belt: true },
+        skin: rndOf(C.SKINS.slice(0, 5)), main: rndOf(C.COLOURS), accent: rndOf(C.COLOURS), hairCol: rndOf(C.HAIRS) } };
+  }
+  const ptsLeft = (d) => 25 - C.STAT_KEYS.reduce((t, k) => t + d.stats[k], 0);
+  function openChamp(view) { champView = view || (save.champ ? 'hub' : 'create'); if (champView === 'create' && !draft) draft = newDraft(); $('champCoins').textContent = save.coins; show('champScreen'); renderChamp(); }
+  $('champBtn').onclick = () => openChamp(save.champ ? 'hub' : 'create');
+  function chips(group, opts, cur) { return '<div class="chiprow">' + opts.map(([k, n]) => '<button class="chip' + (k === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + k + '">' + n + '</button>').join('') + '</div>'; }
+  function swatches(group, cols, cur) { return '<div class="swrow">' + cols.map((c) => '<button class="sw' + (c === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + c + '" style="background:' + c + '"></button>').join('') + '</div>'; }
+  function statRows(st, canAdd, canSub, extra) {
+    return C.STAT_KEYS.map((k, i) => '<div class="cstat"><i style="color:' + STATS[i][2] + '">' + STATS[i][1] + '</i><div class="sb"><div style="width:' + Math.min(100, st[k] * 5) + '%;background:' + STATS[i][2] + '"></div></div><b>' + st[k] + (extra && extra[k] ? '<small>+' + extra[k] + '</small>' : '') + '</b>' +
+      (canSub ? '<button class="pm" data-sub="' + k + '"' + (canSub(k) ? '' : ' disabled') + '>−</button>' : '') + (canAdd ? '<button class="pm" data-add="' + k + '"' + (canAdd(k) ? '' : ' disabled') + '>+</button>' : '') + '</div>').join('');
+  }
+  function renderChamp() {
+    const el = $('champBody'); champWinTok++;
+    if (champView === 'create') return renderCreate(el);
+    if (champView === 'hall') return renderHall(el);
+    renderHub(el);
+  }
+  function renderCreate(el) {
+    const d = draft, left = ptsLeft(d), L = d.look;
+    $('champHead').textContent = 'Create a champion';
+    el.innerHTML = '<div class="cprev"><canvas id="champCv" width="300" height="300"></canvas></div>' +
+      '<label class="clab">Name</label><input id="cName" class="cname" maxlength="14" placeholder="Name your fighter" value="' + esc(d.name) + '">' +
+      '<label class="clab">Fighting style</label><div class="stylegrid">' + C.STYLES.map((s) => '<button class="chip' + (s.k === d.style ? ' sel' : '') + '" data-g="style" data-k="' + s.k + '">' + s.n + (R[s.a].magic ? ' ✨' : '') + '</button>').join('') + '</div>' +
+      '<div class="cnote">Moves from ' + R[C.STYLES.find((s) => s.k === d.style).a].name + ': ' + ['light', 'heavy', 'sp'].map((k) => R[C.STYLES.find((s) => s.k === d.style).a][k].name).join(' · ') + '</div>' +
+      '<label class="clab">Fight brain</label>' + chips('behave', C.BEHAVES.map((b) => [b.k, b.n]), d.behave) + '<div class="cnote">' + C.BEHAVES.find((b) => b.k === d.behave).d + '</div>' +
+      '<label class="clab">Face</label>' + chips('face', C.LOOK.face, L.face) +
+      '<label class="clab">Hair &amp; headwear</label>' + chips('hair', C.LOOK.hair, L.hair) + swatches('hairCol', C.HAIRS, L.hairCol) +
+      '<label class="clab">Skin</label>' + swatches('skin', C.SKINS, L.skin) +
+      '<label class="clab">Top</label>' + chips('top', C.LOOK.top, L.top) +
+      '<label class="clab">Bottoms</label>' + chips('bottom', C.LOOK.bottom, L.bottom) +
+      '<label class="clab">Main colour</label>' + swatches('main', C.COLOURS, L.main) +
+      '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map(([k, n]) => '<button class="chip' + (L.acc[k] ? ' sel' : '') + '" data-g="acc" data-k="' + k + '">' + n + '</button>').join('') + '</div>' +
+      '<label class="clab">Weapon</label>' + chips('weapon', C.LOOK.weapon, L.weapon) +
+      '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
+      '<label class="clab">Stats <span class="ptsleft' + (left ? '' : ' done') + '">' + left + ' points left</span></label>' +
+      statRows(d.stats, (k) => left > 0, (k) => d.stats[k] > 3) +
+      '<button id="cStart" class="bigbtn"' + (left || !d.name.trim() ? ' disabled' : '') + '>START RUN</button><div class="cnote center">' + (left ? 'Spend all 10 points first' : !d.name.trim() ? 'Give your champion a name' : 'Endless gauntlet. One loss and the run is over!') + '</div>' +
+      (save.hall.length ? '<button class="smallbtn wide" id="cHall">🏛 Hall of Champions</button>' : '');
+    $('cName').oninput = (e) => { d.name = e.target.value.replace(/[^A-Za-z0-9 '\-.]/g, '').slice(0, 14); if (e.target.value !== d.name) e.target.value = d.name; const b = $('cStart'); b.disabled = !!ptsLeft(d) || !d.name.trim(); };
+    el.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = b.dataset.g, k = b.dataset.k; if (g === 'style' || g === 'behave') d[g] = k; else if (g === 'acc') L.acc[k] = !L.acc[k]; else L[g] = k; keepScroll(() => renderCreate(el)); }; });
+    el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.add]++; keepScroll(() => renderCreate(el)); }; });
+    el.querySelectorAll('[data-sub]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.sub]--; keepScroll(() => renderCreate(el)); }; });
+    $('cStart').onclick = () => startRun();
+    if ($('cHall')) $('cHall').onclick = () => openChamp('hall');
+  }
+  function keepScroll(fn) { const el = $('champBody'), y = el.scrollTop; fn(); el.scrollTop = y; }
+  function startRun() {
+    const d = draft; if (ptsLeft(d) || !d.name.trim()) return;
+    const c = { name: d.name.trim(), style: d.style, behave: d.behave, look: JSON.parse(JSON.stringify(d.look)), stats: Object.assign({}, d.stats), perks: [], moves: [], wins: 0, pts: 0, perkOffer: null, moveOffer: null, earned: 0, started: Date.now() };
+    c.opp = C.nextOpponent(c, Math.random); c.arena = rndOf(arenaPool());
+    save.champ = c; draft = null; persist(); openChamp('hub');
+  }
+  function renderHub(el) {
+    const c = save.champ; $('champHead').textContent = '👑 ' + c.name;
+    if (c.pts > 0 && C.STAT_KEYS.every((k) => c.stats[k] >= C.CAPS[k])) { c.pts = 0; persist(); } // all maxed: nothing left to spend
+    const def = C.buildDef(c), od = C.oppDef(c.opp), upg = c.pts > 0 || c.perkOffer || c.moveOffer;
+    let h = '<div class="hubtop"><div class="cprev sm"><canvas id="champCv" width="220" height="220"></canvas></div><div class="hubinfo"><div class="streak">🔥 ' + c.wins + '<small> win streak</small></div><div class="cnote">Best ever: <b>' + Math.max(save.bestStreak || 0, c.wins) + '</b> · Earned this run: <b>' + (c.earned || 0) + '</b> coins</div><div class="cnote">' + def.title + ' · ' + C.BEHAVES.find((b) => b.k === c.behave).n + '</div></div></div>';
+    if (upg) {
+      h += '<div class="upg"><div class="upgtitle">⬆ LEVEL UP!</div>';
+      if (c.pts > 0) h += '<label class="clab">Spend stat points <span class="ptsleft">' + c.pts + ' left</span></label>' + statRows(c.stats, (k) => c.stats[k] < C.CAPS[k]);
+      if (c.perkOffer) h += '<label class="clab">Pick a perk</label><div class="offers">' + c.perkOffer.map((p) => '<button class="offer" data-perk="' + p + '"><b>' + Sim.PERKS[p].name + '</b><span>' + Sim.PERKS[p].desc + '</span></button>').join('') + '</div>';
+      if (c.moveOffer) h += '<label class="clab">Learn a new move</label><div class="offers">' + c.moveOffer.map((m) => { const i = C.moveInfo(m); return '<button class="offer move" data-move="' + m + '"><b>' + i.name + '</b><span>' + (i.kind === 'special' ? '★ Special' : i.kind === 'heavy' ? 'Heavy' : 'Light') + (i.ranged ? ' · ranged' : ' · melee') + ' · from ' + i.from + '</span></button>'; }).join('') + '</div>';
+      h += '</div>';
+    } else {
+      h += '<div class="oppcard' + (c.opp.boss ? ' boss' : '') + '"><div class="opphead">' + (c.opp.boss ? '⚠ BOSS FIGHT ⚠' : 'Next opponent') + ' · fight ' + (c.wins + 1) + '</div><div class="opprow"><canvas id="oppCv" width="160" height="170"></canvas><div class="oppst"><div class="nm">' + od.name + '</div><div class="tt">' + od.title + '</div>' +
+        STATS.map(([k, n, col]) => '<div class="stat"><i>' + n + '</i><div class="sb"><div style="width:' + Math.min(100, od.stats[k] * 5) + '%;background:' + col + '"></div></div><b class="sv">' + (+od.stats[k]).toFixed(1).replace('.0', '') + '</b></div>').join('') + '</div></div>' +
+        '<div class="winch" id="winCh">Working out your chances…</div><div class="cnote center">At the ' + Art.ARENAS[c.arena].name + ' · win pays <b>' + C.coinsFor(c.wins) + '</b> coins</div></div>' +
+        '<button id="cFight" class="bigbtn">FIGHT!</button>';
+    }
+    h += '<label class="clab">Your stats</label>' + statRows(c.stats);
+    h += '<label class="clab">Perks (' + c.perks.length + ')</label><div class="taglist">' + (c.perks.length ? c.perks.map((p) => '<span title="' + Sim.PERKS[p].desc + '">' + Sim.PERKS[p].name + '</span>').join('') : '<i>None yet. Win a fight to pick one.</i>') + '</div>';
+    h += '<label class="clab">Moves</label><div class="taglist">' + ['light', 'heavy', 'sp'].map((k) => '<span class="own">' + def[k].name + '</span>').join('') + c.moves.map((m) => '<span class="learnt">' + C.moveInfo(m).name + '</span>').join('') + '</div><div class="cnote">New move every 3 wins.</div>';
+    h += '<div class="hubfoot"><button class="smallbtn" id="cHall">🏛 Hall of Champions</button><button class="smallbtn" id="cQuit">Retire run</button></div>';
+    el.innerHTML = h;
+    el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { if (c.pts <= 0) return; c.stats[b.dataset.add]++; c.pts--; persist(); keepScroll(() => renderHub(el)); }; });
+    el.querySelectorAll('[data-perk]').forEach((b) => { b.onclick = () => { c.perks.push(b.dataset.perk); c.perkOffer = null; persist(); keepScroll(() => renderHub(el)); }; });
+    el.querySelectorAll('[data-move]').forEach((b) => { b.onclick = () => { c.moves.push(b.dataset.move); c.moveOffer = null; persist(); keepScroll(() => renderHub(el)); }; });
+    $('cHall').onclick = () => openChamp('hall');
+    $('cQuit').onclick = () => showMsg('Retire ' + esc(c.name) + '?', 'The run ends now with a <b>' + c.wins + '</b> win streak and goes into the Hall of Champions.', 'Retire', () => { endRun(); openChamp('hall'); });
+    if (!upg) { $('cFight').onclick = () => champFight(false); computeWinChance(def, od); }
+  }
+  // honest Monte Carlo win chance with the champion's real stats, perks and moves
+  function computeWinChance(def, od) {
+    const tok = champWinTok, N = 300, base = (save.champ.wins + 1) * 7919 + save.champ.opp.idx * 104729; let k = 0, w = 0; champWin = null;
+    (function chunk() {
+      if (tok !== champWinTok) return;
+      const end = Math.min(N, k + 15);
+      for (; k < end; k++) if (Sim.simulateMatch(def, od, (base + k * 2654435761) >>> 0).winner === 0) w++;
+      if (k < N) { setTimeout(chunk, 0); return; }
+      champWin = w / N; const pct = Math.round(champWin * 100);
+      const el = $('winCh'); if (el) el.innerHTML = 'Win chance: <b class="' + (pct >= 60 ? 'good' : pct >= 40 ? 'mid' : 'bad') + '">' + pct + '%</b><small>from ' + N + ' simulated fights using your exact stats, perks and moves</small>';
+    })();
+  }
+  function champFight(replay) {
+    const c = save.champ; if (!c) return;
+    if (!replay || !c.pending) { c.pending = { seed: freshSeed(), simV: Sim.SIM_VERSION }; persist(); }
+    if (c.pending.simV !== Sim.SIM_VERSION) { c.pending = { seed: freshSeed(), simV: Sim.SIM_VERSION }; persist(); }
+    champWinTok++;
+    startFight({ champ: true, a: C.buildDef(c), b: C.oppDef(c.opp), arena: c.arena, seed: c.pending.seed });
+  }
+  function endRun() {
+    const c = save.champ; if (!c) return;
+    save.hall.push({ name: c.name, style: c.style, look: c.look, streak: c.wins, perks: c.perks.length, moves: c.moves.length, earned: c.earned || 0, t: Date.now() });
+    save.hall.sort((a, b) => b.streak - a.streak || b.t - a.t); save.hall.length = Math.min(save.hall.length, 20);
+    save.bestStreak = Math.max(save.bestStreak || 0, c.wins); save.champ = null; persist();
+  }
+  function champFinish() {
+    const c = save.champ, won = match.winner === 0, oppName = match.f[1].def.name;
+    c.pending = null;
+    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time') + (r.flawless ? ' ★ Flawless' : '')).join('<br>');
+    const mEl = $('resMoney');
+    if (won) {
+      const pay = C.coinsFor(c.wins); c.wins++; c.earned = (c.earned || 0) + pay; c.pts += 3; c.perkOffer = C.perkOffer(c, Math.random); if (!c.perkOffer.length) c.perkOffer = null;
+      if (c.wins % 3 === 0) c.moveOffer = C.moveOffer(c, Math.random);
+      c.opp = C.nextOpponent(c, Math.random); c.arena = rndOf(arenaPool());
+      save.bestStreak = Math.max(save.bestStreak || 0, c.wins);
+      setCoins(save.coins + pay, true);
+      $('resTitle').textContent = c.name + ' wins!'; mEl.textContent = '+' + pay + ' coins! 🔥 ' + c.wins + ' streak'; mEl.className = 'res-money win';
+      $('nextBtn').textContent = 'Level up!';
+    } else {
+      const streak = c.wins; endRun(); persist();
+      $('resTitle').textContent = oppName + ' wins!'; mEl.textContent = 'Run over! Final streak: ' + streak; mEl.className = 'res-money lose';
+      $('nextBtn').textContent = 'Hall of Champions';
+    }
+    persist();
+    $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
+    window.__BB_last = { champ: true, winner: match.winner, coinsAfter: save.coins, roundLog: match.roundLog };
+    $('resultModal').classList.add('show');
+  }
+  function renderHall(el) {
+    $('champHead').textContent = '🏛 Hall of Champions';
+    el.innerHTML = '<div class="beststreak">Best streak: <b>' + (save.bestStreak || 0) + '</b></div>' +
+      (save.hall.length ? save.hall.map((h, i) => '<div class="hallrow"><span class="rank">' + (i + 1) + '</span><canvas data-hall="' + i + '" width="120" height="132"></canvas><div class="tx"><b>' + esc(h.name) + '</b><span>' + C.STYLES.find((s) => s.k === h.style).n + ' · ' + h.perks + ' perks · ' + h.moves + ' moves · ' + h.earned + ' coins</span><span>' + new Date(h.t).toLocaleDateString('en-GB') + '</span></div><div class="hstreak">🔥' + h.streak + '</div></div>').join('') : '<div class="cnote center">No champions yet. Build one!</div>') +
+      '<button class="bigbtn" id="cNew">' + (save.champ ? 'Back to my run' : 'NEW CHAMPION') + '</button>';
+    $('cNew').onclick = () => openChamp(save.champ ? 'hub' : 'create');
+    el.querySelectorAll('[data-hall]').forEach((cv) => { const h = save.hall[+cv.dataset.hall], g = cv.getContext('2d'); Art.drawFighter(g, { look: C.lookOf(h) }, Art.POSES.idle, 60, 126, 0.56, 1, { time: 0 }); });
+  }
+  const chPose = {};
+  function drawChampCanvases(time) {
+    const cv = $('champCv');
+    if (cv) {
+      const d = champView === 'create' ? { look: C.lookOf(draft) } : save.champ ? { look: C.lookOf(save.champ) } : null;
+      if (d) { const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); chPose.a = Art.smoothPose(chPose.a, Art.targetPose({ state: 'idle', side: 0, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, d, chPose.a, cv.width / 2, cv.height - 14, cv.width / 270, 1, { shadowY: cv.height - 14, time }); }
+    }
+    const oc = $('oppCv');
+    if (oc && save.champ) { const g = oc.getContext('2d'), od = defOf(save.champ.opp.idx); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, oc.width, oc.height); chPose.b = Art.smoothPose(chPose.b, Art.targetPose({ state: 'idle', side: 1, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, od, chPose.b, oc.width / 2, oc.height - 8, 0.62 / (od.look.height || 1), -1, { shadowY: oc.height - 8, time }); }
+  }
 
   // ---------- bet-card portraits ----------
   const cardPose = [null, null];
@@ -523,8 +684,9 @@
     const b = save.bet;
     if (b.simV !== Sim.SIM_VERSION) { save.bet = null; setCoins(save.coins + b.stake); showMsg('Bet refunded', 'Brawl Bets was updated mid-fight, so your ' + b.stake + '-coin bet has been refunded.', 'OK'); }
     else { const m = Sim.simulateMatch(b.a, b.b, b.seed), res = settle(b, Sim.recordOf(m)); showMsg('While you were away…', R[m.ids[m.winner]].name + ' won your last fight.<br>' + (res.won ? 'You collected <b>' + res.payout + ' coins</b>!' : 'Your ' + b.stake + ' coin bet was lost.'), 'OK'); }
-  } else if (migrateNote) showMsg('Welcome to v0.2!', migrateNote, 'Nice!');
+  } else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
+  else if (migrateNote) showMsg('Welcome to v0.3!', migrateNote, 'Nice!');
   else checkBroke();
-  window.__BB = { version: VERSION, save, pool, arenaPool, newMatchup, CAT, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
+  window.__BB = { version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
   requestAnimationFrame((t) => { lastT = t; frame(t); });
 })();

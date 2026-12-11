@@ -108,22 +108,22 @@
     }
     if (st === 'attack') {
       const mv = f.move; if (!mv) return copyPose(POSES.idle);
-      const pair = f.kind === 'special' ? SPECIAL_ANIM[mv.type] : ANIM[mv.anim];
+      const pair = mv.type ? SPECIAL_ANIM[mv.type] : ANIM[mv.anim];
       const W = POSES[pair[0]], Hh = POSES[pair[1]];
       const [su, ac, rc] = f.pd;
       if (f.phase === 'startup') return lerpPose(POSES.idle, W, ease.outCubic(clamp((f.t + sub) / su, 0, 1)));
       if (f.phase === 'active') {
         p = lerpPose(W, Hh, ease.outQuad(clamp((f.t + sub) / Math.min(3, ac), 0, 1)));
-        if (f.kind === 'special' && mv.type === 'flip') p.rot = -TAU * ease.inOutCubic(clamp((f.t + sub) / ac, 0, 1));
-        if (f.kind === 'special' && mv.type === 'spin') p.spin = (f.t + sub) * 0.55;
-        if (f.kind === 'special' && mv.type === 'shock') { p.armF[0] += Math.sin(time * 40) * 0.1; p.armB[0] -= Math.sin(time * 37) * 0.1; }
+        if (mv.type && mv.type === 'flip') p.rot = -TAU * ease.inOutCubic(clamp((f.t + sub) / ac, 0, 1));
+        if (mv.type && mv.type === 'spin') p.spin = (f.t + sub) * 0.55;
+        if (mv.type && mv.type === 'shock') { p.armF[0] += Math.sin(time * 40) * 0.1; p.armB[0] -= Math.sin(time * 37) * 0.1; }
         return p;
       }
       if (f.phase === 'throw') {
         const k = clamp((f.t + sub) / mv.throwT, 0, 1);
         return k < 0.55 ? lerpPose(POSES.grabW, POSES.lift, ease.inOutCubic(k / 0.55)) : lerpPose(POSES.lift, POSES.slam, ease.outCubic((k - 0.55) / 0.45));
       }
-      if (f.phase === 'recovery') return lerpPose(f.kind === 'special' && mv.type === 'grab' ? POSES.slam : Hh, POSES.idle, ease.inOutCubic(clamp((f.t + sub) / rc, 0, 1)));
+      if (f.phase === 'recovery') return lerpPose(mv.type && mv.type === 'grab' ? POSES.slam : Hh, POSES.idle, ease.inOutCubic(clamp((f.t + sub) / rc, 0, 1)));
     }
     return copyPose(POSES.idle);
   }
@@ -259,7 +259,7 @@
     // back hair elements
     if (st === 'mane') { ctx.fillStyle = lk.hair; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i < 9; i++) { const a = -2.6 + i * 0.55, rr = r * (i % 2 ? 1.25 : 1.75); ctx.lineTo(Math.cos(a) * rr - 4, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke(); }
     if (st === 'buns') { ball(ctx, -r * 0.7, -r * 0.75, r * 0.5, lk.hair); ball(ctx, r * 0.55, -r * 0.85, r * 0.45, lk.hair); ctx.fillStyle = '#fff'; ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.fillRect(-r * 1.05, -r * 0.6, r * 0.7, r * 0.22); }
-    if (lk.band && (st === 'spiky' || st === 'ninja')) { // headband tails flutter smoothly
+    if (lk.band && (st === 'spiky' || st === 'ninja' || lk.bandAll)) { // headband tails flutter smoothly
       ctx.strokeStyle = OUT; ctx.lineWidth = 8; ctx.lineCap = 'round';
       const w1 = Math.sin(time * 9) * 5, w2 = Math.sin(time * 9 + 1.4) * 7;
       ctx.beginPath(); ctx.moveTo(-r * 0.8, -r * 0.35); ctx.quadraticCurveTo(-r * 1.6, -r * 0.3 + w1, -r * 2.3, -r * 0.1 + w2); ctx.stroke();
@@ -282,17 +282,24 @@
     else if (st === 'beard') { ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.2); ctx.quadraticCurveTo(r * 0.5, r * 1.6, r * 1.0, r * 0.25); ctx.quadraticCurveTo(r * 0.4, r * 0.55, -r * 0.2, r * 0.2); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(-r * 0.1, -r * 0.85, r * 0.5, r * 0.2, -0.2, 0, TAU); ctx.fill(); ctx.stroke(); }
     else if (st === 'bald') { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.55, r * 0.35, r * 0.18, -0.4, 0, TAU); ctx.fill(); }
     if (st === 'monk') { ctx.fillStyle = '#ff5a3c'; ctx.beginPath(); ctx.arc(r * 0.1, -r * 0.55, 3, 0, TAU); ctx.fill(); ctx.strokeStyle = shade(lk.skin, -0.3); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.3); ctx.lineTo(-r * 0.1, -r * 0.3); ctx.stroke(); }
-    if (lk.band && st === 'spiky') { ctx.strokeStyle = OUT; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(0, 0, r * 0.98, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); ctx.strokeStyle = lk.band; ctx.lineWidth = 4.5; ctx.stroke(); }
+    if (lk.band && (st === 'spiky' || (lk.bandAll && st !== 'ninja'))) { ctx.strokeStyle = OUT; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(0, 0, r * 0.98, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); ctx.strokeStyle = lk.band; ctx.lineWidth = 4.5; ctx.stroke(); }
     if (lk.hat) drawHat(ctx, lk, r);
     if (st === 'hood' || st === 'skullhood') { ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.05, r * 1.32, -1.2, 1.3); ctx.stroke(); }
     if (st === 'skullhood') { ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(r * 0.45, -r * 0.15, r * 0.26, 0, TAU); ctx.fill(); ctx.fillStyle = '#9dff6a'; ctx.beginPath(); ctx.arc(r * 0.48, -r * 0.15, r * 0.09, 0, TAU); ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(r * (0.2 + i * 0.18), r * 0.35); ctx.lineTo(r * (0.2 + i * 0.18), r * 0.6); ctx.stroke(); } ctx.restore(); return; }
     if (st === 'helm') { ctx.fillStyle = '#ff3d6a'; ctx.shadowColor = '#ff3d6a'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.ellipse(r * 0.5, -r * 0.05, r * 0.25, r * 0.1, 0, 0, TAU); ctx.fill(); ctx.shadowBlur = 0; ctx.restore(); return; }
-    // eye + brow + mouth (facing right)
+    // eye + brow + mouth (facing right); champions can pick a face
+    const fc = lk.face || 'determined';
     ctx.fillStyle = '#fff'; ctx.strokeStyle = OUT; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(r * 0.45, -r * 0.15, r * 0.22, r * 0.26, 0, 0, TAU); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(r * 0.53, -r * 0.13, r * 0.11, 0, TAU); ctx.fill();
-    ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(r * 0.18, -r * 0.5); ctx.lineTo(r * 0.75, -r * 0.36); ctx.stroke();
-    if (st !== 'ninja' && st !== 'beard') { ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(r * 0.35, r * 0.45); ctx.lineTo(r * 0.75, r * 0.38); ctx.stroke(); }
+    if (fc === 'shades') { ctx.fillStyle = '#16121f'; ctx.beginPath(); ctx.moveTo(r * 0.05, -r * 0.35); ctx.lineTo(r * 0.98, -r * 0.35); ctx.lineTo(r * 0.85, -r * 0.02); ctx.lineTo(r * 0.25, -r * 0.02); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(r * 0.55, -r * 0.3, r * 0.15, r * 0.08); }
+    else {
+      ctx.beginPath(); ctx.ellipse(r * 0.45, -r * 0.15, r * 0.22, fc === 'angry' ? r * 0.18 : r * 0.26, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(r * 0.53, -r * 0.13, r * 0.11, 0, TAU); ctx.fill();
+      ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.beginPath();
+      if (fc === 'angry') { ctx.moveTo(r * 0.15, -r * 0.6); ctx.lineTo(r * 0.75, -r * 0.3); } else if (fc === 'smile') { ctx.moveTo(r * 0.2, -r * 0.45); ctx.quadraticCurveTo(r * 0.45, -r * 0.62, r * 0.75, -r * 0.48); } else { ctx.moveTo(r * 0.18, -r * 0.5); ctx.lineTo(r * 0.75, -r * 0.36); }
+      ctx.stroke();
+    }
+    if (fc === 'scar') { ctx.strokeStyle = '#b8323a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(r * 0.3, -r * 0.6); ctx.lineTo(r * 0.62, r * 0.25); ctx.stroke(); ctx.lineWidth = 1.5; for (let i = 0; i < 3; i++) { const t = 0.25 + i * 0.25, x = r * (0.3 + 0.32 * t), y = r * (-0.6 + 0.85 * t); ctx.beginPath(); ctx.moveTo(x - r * 0.1, y); ctx.lineTo(x + r * 0.1, y - r * 0.03); ctx.stroke(); } ctx.strokeStyle = OUT; }
+    if (st !== 'ninja' && st !== 'beard') { ctx.lineWidth = 2.5; ctx.beginPath(); if (fc === 'smile') { ctx.moveTo(r * 0.3, r * 0.35); ctx.quadraticCurveTo(r * 0.55, r * 0.62, r * 0.8, r * 0.3); } else if (fc === 'angry') { ctx.moveTo(r * 0.35, r * 0.5); ctx.quadraticCurveTo(r * 0.55, r * 0.35, r * 0.78, r * 0.48); } else { ctx.moveTo(r * 0.35, r * 0.45); ctx.lineTo(r * 0.75, r * 0.38); } ctx.stroke(); }
     if (st === 'mane') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(r * 0.45, r * 0.4); ctx.lineTo(r * 0.55, r * 0.68); ctx.lineTo(r * 0.65, r * 0.38); ctx.fill(); }
     ctx.restore();
   }
