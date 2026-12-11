@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Brawl Bets</title>
+<meta name="theme-color" content="#1b1033">
+<meta name="description" content="AI-vs-AI cartoon fights. Bet pretend coins on who wins.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css?v=0.1">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="logo">BRAWL<span>BETS</span></div>
+    <div class="coins" id="coins"><span class="coin"></span><b id="coinVal">100</b></div>
+    <button id="fsBtn" class="iconbtn" aria-label="Fullscreen">⛶</button>
+  </header>
+
+  <main id="betScreen" class="screen active">
+    <div class="panel-scroll">
+      <div class="arena-line" id="arenaLine">Tonight at the Sunset Dojo Rooftop</div>
+      <div class="cards">
+        <button class="card" id="cardA" data-side="0"></button>
+        <div class="vs">VS</div>
+        <button class="card" id="cardB" data-side="1"></button>
+      </div>
+      <div class="hint" id="pickHint">Tap a fighter to back them</div>
+      <div class="stakes" id="stakes">
+        <button data-stake="10">10</button>
+        <button data-stake="25">25</button>
+        <button data-stake="50">50</button>
+        <button data-stake="all">All in</button>
+      </div>
+      <div class="returns" id="returns">Pick a fighter and a stake</div>
+      <button id="fightBtn" class="bigbtn" disabled>FIGHT!</button>
+      <div class="row-foot">
+        <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
+        <span class="ver">v0.1</span>
+      </div>
+      <div class="foot-note">Pretend coins only. Just for fun.</div>
+    </div>
+  </main>
+
+  <main id="fightScreen" class="screen">
+    <div class="hud">
+      <div class="side left">
+        <div class="bar"><div class="trail" id="trailA"></div><div class="hp" id="hpA"></div></div>
+        <div class="nm"><span id="nameA">A</span><span class="pips" id="pipsA"></span></div>
+        <div class="meter"><div id="meterA"></div></div>
+      </div>
+      <div class="timer" id="timer">30</div>
+      <div class="side right">
+        <div class="bar"><div class="trail" id="trailB"></div><div class="hp" id="hpB"></div></div>
+        <div class="nm"><span class="pips" id="pipsB"></span><span id="nameB">B</span></div>
+        <div class="meter"><div id="meterB"></div></div>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="game"></canvas>
+      <div class="announce" id="announce"></div>
+      <div class="spname left" id="spA"></div>
+      <div class="spname right" id="spB"></div>
+    </div>
+    <div class="fight-foot">
+      <div class="slip" id="slip"></div>
+      <button id="ffBtn" class="ffbtn">▶ 1x</button>
+    </div>
+  </main>
+
+  <div class="modal" id="resultModal">
+    <div class="modal-box">
+      <div class="res-title" id="resTitle"></div>
+      <div class="res-rounds" id="resRounds"></div>
+      <div class="res-money" id="resMoney"></div>
+      <div class="res-bal" id="resBal"></div>
+      <button class="bigbtn" id="nextBtn">Next fight</button>
+    </div>
+  </div>
+  <div class="modal" id="msgModal">
+    <div class="modal-box">
+      <div class="res-title" id="msgTitle"></div>
+      <div class="res-rounds" id="msgBody"></div>
+      <button class="bigbtn" id="msgBtn">Let's go!</button>
+    </div>
+  </div>
+  <div class="toast" id="updToast">New version ready. Tap to update.</div>
+</div>
+<script src="js/sim.js?v=0.1"></script>
+<script src="js/art.js?v=0.1"></script>
+<script src="js/main.js?v=0.1"></script>
+</body>
+</html>

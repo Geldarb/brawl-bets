@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: brawl-bets
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: echo "no build step"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true

@@ -1,0 +1,9 @@
+{
+  "name": "brawl-bets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Brawl Bets: AI-vs-AI cartoon fighting game where you bet pretend coins on the winner.",
+  "scripts": { "start": "node server.js", "test": "node tests/calibration.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED"
+}
