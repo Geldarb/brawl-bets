@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIM_VERSION = 3;
+  const SIM_VERSION = 4;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
   const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
@@ -93,12 +93,12 @@
       sp: S('volley', 'Arrow Rain', '#9cff6a'),
       look: { skin: '#f3c7a0', hair: '#c4622d', hairStyle: 'ponytail', top: '#3f8f3a', sleeve: '#3f8f3a', pants: '#6b4a2a', shin: '#4a3220', feet: '#4a3220', glove: '#8a5a32', belt: '#c9a24a', band: null, build: 0.88, height: 0.98, weapon: 'bow', cape: '#2f6b2a' } },
     { id: 'pyra', name: 'Pyra Frostbloom', title: 'Fire & Ice Mage', style: 'magic', magic: true, blurb: 'Ice shards, fireballs and a meteor when her mana is full.',
-      stats: { power: 7, speed: 6, defence: 3, hp: 5, special: 8 }, aggr: 0.55,
+      stats: { power: 6, speed: 6, defence: 3, hp: 5, special: 8 }, aggr: 0.55,
       light: PR({ name: 'Ice Shard', anim: 'cast', proj: 'ice', dmg: 5, speed: 10 }), heavy: PR({ name: 'Fireball', anim: 'cast', proj: 'fire', dmg: 9, speed: 8, startup: 16, recovery: 22, size: 36 }),
       sp: S('meteor', 'Meteor Fall', '#ff7a2a'),
       look: { skin: '#f6d2b8', hair: '#e9f3ff', hairStyle: 'wizard', hat: '#d8402a', top: '#2a6fd6', sleeve: '#2a6fd6', pants: '#2a6fd6', shin: '#2a6fd6', feet: '#5a2a1a', glove: '#f6d2b8', belt: '#ffcf3a', band: null, build: 0.86, height: 1, robe: '#2a6fd6', weapon: 'wand' } },
     { id: 'pell', name: 'Pell Spiritcaller', title: 'Forest Summoner', style: 'magic', magic: true, blurb: 'Calls a spirit wolf that charges across the arena.',
-      stats: { power: 6, speed: 5, defence: 4, hp: 5, special: 8 }, aggr: 0.55,
+      stats: { power: 6, speed: 5, defence: 4, hp: 6, special: 8 }, aggr: 0.55,
       light: L({ name: 'Staff Poke', anim: 'punch', range: 86 }), heavy: PR({ name: 'Wisp Orb', anim: 'cast', proj: 'wisp', dmg: 8, speed: 7, startup: 14, recovery: 20 }),
       sp: S('summon', 'Spirit Wolf', '#7ff7ff'),
       look: { skin: '#d9a77c', hair: '#3c6e3a', hairStyle: 'hood', hat: '#4f8a4a', top: '#4f8a4a', sleeve: '#4f8a4a', pants: '#6b5a3a', shin: '#6b5a3a', feet: '#3a2a1a', glove: '#d9a77c', belt: '#c9e86a', band: null, build: 0.95, height: 1, robe: '#4f8a4a', weapon: 'staff' } },
@@ -108,7 +108,7 @@
       sp: S('barrage', 'Six-Shot', '#ffd23d'),
       look: { skin: '#e8b48a', hair: '#5a3a1a', hairStyle: 'cowboy', hat: '#8a5a2a', top: '#c24a2a', sleeve: '#c24a2a', pants: '#3a4a7a', shin: '#3a4a7a', feet: '#5a3a1a', glove: '#e8b48a', belt: '#5a3a1a', band: '#ffd23d', build: 1, height: 1.02, weapon: 'gun' } },
     { id: 'shiro', name: 'Shiro Bo', title: 'Mountain Staff Monk', style: 'mixed', blurb: 'Long staff, long reach. Spins it like a helicopter blade.',
-      stats: { power: 5, speed: 5, defence: 4, hp: 5, special: 5 }, aggr: 0.6,
+      stats: { power: 5, speed: 5, defence: 4, hp: 6, special: 5 }, aggr: 0.6,
       light: L({ name: 'Staff Jab', anim: 'punch', range: 88 }), heavy: H({ name: 'Low Sweep', anim: 'sweep', range: 108 }),
       sp: Object.assign(S('spin', 'Cyclone Staff', '#ffe6a0'), { range: 100 }),
       look: { skin: '#e9be8f', hair: '#222', hairStyle: 'topknot', top: '#e0a020', sleeve: '#e0a020', pants: '#8a3a1a', shin: '#8a3a1a', feet: '#3a2a1a', glove: '#e9be8f', belt: '#8a3a1a', band: null, build: 0.98, height: 1.02, weapon: 'staff' } },
@@ -137,8 +137,12 @@
   ROSTER.forEach((d, i) => { d.idx = i; if (!d.style) d.style = 'melee'; });
   const BASE_COUNT = 8, BOSS_IDX = ROSTER.length - 1;
 
-  const maxHpOf = (d) => 70 + d.stats.hp * 8;
-  const frameScale = (d) => 1.25 - d.stats.speed * 0.05;
+  const maxHpOf = (d) => K.hpBase + d.stats.hp * K.hpPer;
+  // Every stat effect lives here so the in-game Stats Info screen can quote the real numbers.
+  const K = { powBase: 0.55, powPer: 0.09, defBase: 1.3, defPer: 0.06, hpBase: 70, hpPer: 8, spBase: 0.7, spPer: 0.06, meterBase: 0.6, meterPer: 0.08,
+    walkBase: 1.6, walkPer: 0.22, frameBase: 1.25, framePer: 0.05, blockBase: 0.1, blockPer: 0.055, pBlockBase: 0.06, pBlockPer: 0.045, jumpBase: 0.08, jumpPer: 0.035,
+    dodgeBase: 0.025, dodgePer: 0.0045, critBase: 0.03, critPer: 0.004, critMul: 1.5, critMulPer: 0.04, agiFrom: 5, agiTo: 10, mana: 0.13, blockTaken: 0.15 };
+  const frameScale = (d) => K.frameBase - d.stats.speed * K.framePer;
   const hasProj = (d) => d.light.range > 1000 || d.heavy.range > 1000 || (d.extra || []).some((x) => x.range > 1000);
   const isRanged = (d) => (d.behave === 'keepaway' && hasProj(d)) || ((d.style === 'ranged' || d.style === 'magic') && d.behave !== 'aggressive');
 
@@ -178,7 +182,7 @@
     return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
       hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
-      walkSpd: (1.6 + def.stats.speed * 0.22) * (pk.fleet ? 1.25 : 1), dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
+      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1), dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
   }
 
   function createMatch(i, j, seed, opts) {
@@ -238,7 +242,7 @@
     const r = m.rng, d = Math.abs(o.x - f.x), st = f.def.stats, ranged = isRanged(f.def);
     if (threatens(o, f, d) && o.atkId !== f.seenAtk) {
       f.seenAtk = o.atkId;
-      if (r() < 0.1 + st.defence * 0.055 + (f.pk.sixthSense ? 0.2 : 0) + (f.def.behave === 'defensive' ? 0.12 : 0)) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
+      if (r() < K.blockBase + st.defence * K.blockPer + (f.pk.sixthSense ? 0.2 : 0) + (f.def.behave === 'defensive' ? 0.12 : 0)) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
     }
     // incoming projectile: block it, jump it, or eat it
     for (const p of m.projectiles) {
@@ -246,7 +250,7 @@
       const gap = (f.x - p.x) * p.dir;
       if (gap > 0 && gap < 170) {
         f.seenProj = p.id;
-        const x = r(), pb = 0.06 + st.defence * 0.045 + (f.pk.sixthSense ? 0.15 : 0), pj = 0.08 + st.speed * 0.035 + (f.pk.doubleJump ? 0.25 : 0);
+        const x = r(), pb = K.pBlockBase + st.defence * K.pBlockPer + (f.pk.sixthSense ? 0.15 : 0), pj = K.jumpBase + st.speed * K.jumpPer + (f.pk.doubleJump ? 0.25 : 0);
         if (x < pb) { f.state = 'block'; f.blockT = 16 + Math.floor(r() * 10); return; }
         if (x < pb + pj && f.state !== 'block') { startJump(f, ranged ? 0 : 2.6); return; }
         break;
@@ -358,9 +362,9 @@
     if (f.phase === 'recovery') { f.y = 0; if (f.t >= f.pd[2]) { f.state = 'idle'; f.phase = ''; f.think = 3; } }
   }
 
-  const powerMul = (f) => 0.55 + f.def.stats.power * 0.09;
-  const defMul = (o) => 1.3 - o.def.stats.defence * 0.06;
-  const specialMul = (f) => 0.7 + f.def.stats.special * 0.06;
+  const powerMul = (f) => K.powBase + f.def.stats.power * K.powPer;
+  const defMul = (o) => K.defBase - o.def.stats.defence * K.defPer;
+  const specialMul = (f) => K.spBase + f.def.stats.special * K.spPer;
   const untouchable = (o) => o.state === 'ko' || o.state === 'down' || o.state === 'thrown' || o.invuln > 0;
 
   function collectHits(m, f, o, hits) {
@@ -391,8 +395,17 @@
       return;
     }
     const blocked = (o.state === 'block' || o.state === 'blockstun') && !mv.unblockable;
+    // v0.5: rare lucky dodges and critical hits; agile (high-speed) fighters get slightly bigger swings
+    const agi = (x) => Math.max(0, Math.min(K.agiTo, x.def.stats.speed) - K.agiFrom);
+    if (!blocked && !mv.strike && !mv.unblockable && m.rng() < K.dodgeBase + agi(o) * K.dodgePer) {
+      o.invuln = Math.max(o.invuln, 8);
+      emit(m, { type: 'dodge', x: o.x, who: o.side });
+      return;
+    }
+    const isCrit = !blocked && m.rng() < K.critBase + agi(f) * K.critPer;
     let dmg = mv.dmg * powerMul(f) * defMul(o) * (h.special ? specialMul(f) : 1) * (0.9 + m.rng() * 0.2);
     const fp = f.pk, op = o.pk;
+    if (isCrit) dmg *= K.critMul + agi(f) * K.critMulPer;
     if (fp.crit && m.rng() < 0.12) dmg *= 1.6;
     if (fp.projDmg && h.proj) dmg *= 1.3;
     if (fp.heavyHands && h.heavyNormal) dmg *= 1.25;
@@ -405,12 +418,13 @@
     const dir = mv.radial || mv.strike ? (o.x >= (mv.strike ? f.strikeX : f.x) ? 1 : -1) : h.proj ? h.dir : f.face;
     if (blocked) {
       if (op.counter && !h.proj && !mv.strike) { f.hp -= dmg * 0.25; o.dmgDealt += dmg * 0.25; }
-      dmg *= 0.15; o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
+      dmg *= K.blockTaken; o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
       o.meter = Math.min(100, o.meter + 3); f.meter = Math.min(100, f.meter + 2);
     } else {
       o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1)); o.vx = op.colossus ? 0 : dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
       o.phase = ''; o.move = null;
-      f.meter = Math.min(100, f.meter + dmg * 1.2 * (0.6 + f.def.stats.special * 0.08));
+      f.meter = Math.min(100, f.meter + dmg * 1.2 * (K.meterBase + f.def.stats.special * K.meterPer));
+      if (mv.sigHeal) f.hp = Math.min(f.maxHp, f.hp + dmg * mv.sigHeal);
       o.meter = Math.min(100, o.meter + dmg * 0.8);
       if (mv.type === 'dash' && f.state === 'attack') { f.phase = 'recovery'; f.t = 0; }
       if (mv.type === 'drain') f.hp = Math.min(f.maxHp, f.hp + dmg * 0.4);
@@ -420,7 +434,7 @@
     }
     o.roundDmgTaken += dmg;
     f.dmgDealt += dmg;
-    emit(m, { type: 'hit', x: h.proj ? h.px : mv.strike ? o.x : o.x - dir * 8, y: mv.anim === 'sweep' ? 30 : mv.strike ? 90 : 115, blocked, big: h.heavy && !blocked, dmg, who: f.side, kind: h.kind });
+    emit(m, { type: 'hit', x: h.proj ? h.px : mv.strike ? o.x : o.x - dir * 8, y: mv.anim === 'sweep' ? 30 : mv.strike ? 90 : 115, blocked, big: (h.heavy || isCrit) && !blocked, crit: isCrit, dmg, who: f.side, kind: h.kind });
   }
 
   function projectileTick(m, hits) {
@@ -481,7 +495,7 @@
       const o = m.f[1 - f.side];
       const busy = f.state === 'thrown' || f.state === 'down' || f.state === 'ko' || f.state === 'jump' || (f.state === 'attack' && f.phase !== 'recovery');
       if (!busy && Math.abs(o.x - f.x) > 2) f.face = o.x > f.x ? 1 : -1;
-      if (f.def.magic && f.meter < 100) f.meter = Math.min(100, f.meter + 0.13);
+      if (f.def.magic && f.meter < 100) f.meter = Math.min(100, f.meter + K.mana);
       if (f.pk.phoenix && f.hp > 0 && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.02 / 60);
       if (f.pk.fastMana && f.meter < 100) f.meter = Math.min(100, f.meter + 0.12);
     }
@@ -603,5 +617,5 @@
     return summarise(recs, [nm(i), nm(j)]);
   }
 
-  return { SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
+  return { K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
 });

@@ -1,4 +1,4 @@
-/* Brawl Bets v0.4 - Champion Mode rules: styles, looks, perks, move offers, opponents. Pure logic, no DOM. */
+/* Brawl Bets v0.5 - Champion Mode rules: styles, looks, perks, move offers, opponents. Pure logic, no DOM. */
 (function () {
   'use strict';
   const Sim = window.BBSim, R = Sim.ROSTER;
@@ -38,8 +38,8 @@
     STAT_KEYS.forEach((k) => { stats[k] = Math.min(CAPS[k], c.stats[k]); });
     const perks = {}; (c.perks || []).forEach((p) => { perks[p] = true; });
     return { id: 'champ', idx: -1, name: c.name, title: STYLES.find((s) => s.k === c.style).n, style: base.style, magic: base.magic, behave: c.behave,
-      aggr: c.behave === 'aggressive' ? 0.85 : c.behave === 'defensive' ? 0.45 : base.aggr, stats, light: base.light, heavy: base.heavy, sp: base.sp,
-      extra: (c.moves || []).map(moveOf), perks, look: lookOf(c) };
+      aggr: c.behave === 'aggressive' ? 0.85 : c.behave === 'defensive' ? 0.45 : base.aggr, stats, light: base.light, heavy: base.heavy,
+      extra: (c.moves || []).map(moveOf), perks, look: lookOf(c), sp: c.sig ? sigMove(c.sig) : base.sp };
   }
   // learnable moves: light/heavy/special of every roster fighter (not the boss)
   const MOVES = [];
@@ -86,6 +86,32 @@
     return Object.assign({}, d, { idx: o.idx, stats });
   }
   const coinsFor = (streak) => 10 + 5 * streak;
+  // ---- v0.5 signature move: effect x element x animation, unlocked at 10 wins ----
+  const SIG = {
+    effect: [['big', 'Big damage', '+35% damage'], ['stun', 'Stun', 'Long stun, foe can\'t act'], ['lifesteal', 'Lifesteal', 'Heals you 50% of the damage'], ['multi', 'Multi-hit', 'Several smaller hits']],
+    element: [['fire', 'Fire', '#ff6a1a', '+8% damage'], ['ice', 'Ice', '#8fe6ff', '+25% stun'], ['lightning', 'Lightning', '#fff04a', 'Starts 3 frames faster'], ['shadow', 'Shadow', '#a24aff', '+40% knockback'], ['wind', 'Wind', '#9dffb0', '+20% reach']],
+    anim: [['beam', 'Beam', 'Fires a huge energy blast'], ['dash', 'Dash', 'Rockets across the arena'], ['slam', 'Slam', 'Smashes down from the sky'], ['rain', 'Rain', 'Calls down a storm of hits']],
+  };
+  function sigMove(g) {
+    const SP = Sim.SP, el = SIG.element.find((e) => e[0] === g.element), col = el ? el[2] : '#fff';
+    let base;
+    if (g.anim === 'beam') base = g.effect === 'multi' ? Object.assign({}, SP.barrage, { type: 'barrage', dmg: 4.2, speed: 12, size: 34 }) : Object.assign({}, SP.projectile, { type: 'projectile', dmg: 11, speed: 9.5, size: 52 });
+    else if (g.anim === 'dash') base = g.effect === 'multi' ? Object.assign({}, SP.spin, { type: 'spin', dmg: 5.5, every: 9, move: 5.5, range: 220 }) : Object.assign({}, SP.dash, { type: 'dash', dmg: 18 });
+    else if (g.anim === 'slam') base = Object.assign({}, SP.meteor, { type: 'meteor', dmg: g.effect === 'multi' ? 11 : 18, strike: g.effect === 'multi' ? [22, 29] : [28], radius: g.effect === 'multi' ? 95 : 78 });
+    else base = Object.assign({}, SP.volley, { type: 'volley', dmg: g.effect === 'multi' ? 4.6 : 5.8, strike: g.effect === 'multi' ? [18, 23, 28, 33, 38] : [22, 30, 38] });
+    const mv = Object.assign(base, { name: g.name || 'Signature Move', colour: col, sig: g.element, sigAnim: g.anim, proj: base.proj ? 'sig' : base.proj });
+    if (g.effect === 'big') mv.dmg *= 1.35;
+    if (g.effect === 'stun') { mv.stun = Math.round(mv.stun * 2); mv.knock *= 0.5; }
+    if (g.effect === 'lifesteal') mv.sigHeal = 0.5;
+    if (g.element === 'fire') mv.dmg *= 1.08;
+    if (g.element === 'ice') mv.stun = Math.round(mv.stun * 1.25);
+    if (g.element === 'lightning') mv.startup = Math.max(4, mv.startup - 3);
+    if (g.element === 'shadow') mv.knock *= 1.4;
+    if (g.element === 'wind') { if (mv.range < 1000) mv.range = Math.round(mv.range * 1.2); if (mv.radius) mv.radius = Math.round(mv.radius * 1.2); if (mv.reach) mv.reach = Math.round(mv.reach * 1.2); }
+    mv.dmg = +mv.dmg.toFixed(2);
+    return mv;
+  }
+  function sigSummary(g) { const mv = sigMove(g), hits = mv.strike ? mv.strike.length : mv.type === 'spin' ? Math.floor(mv.active / mv.every) : mv.type === 'barrage' ? 3 : 1; return { dmg: Math.round(mv.dmg * hits), hits, stun: mv.stun, heal: !!mv.sigHeal }; }
   // ---- path choices after each win ----
   const TIERS = { easy: { n: 'Easy', mul: 0.82, coin: 0.6, d: 'Weaker opponent' }, normal: { n: 'Normal', mul: 1, coin: 1, d: 'A fair fight' },
     tough: { n: 'Tough', mul: 1.18, coin: 1.6, d: 'Stronger foe. Next perk offer is Rare or better' }, mystery: { n: 'Mystery', mul: 1, coin: 1.3, d: 'Hidden opponent and a random twist' }, boss: { n: 'BOSS', mul: 1, coin: 1, d: 'Every 10th fight. No way round it!' } };
@@ -124,5 +150,5 @@
   ];
   const startBonus = (lg) => (lg.stat3 ? 3 : lg.stat2 ? 2 : lg.stat1 ? 1 : 0);
   const rerollsOf = (lg) => (lg.reroll3 ? 3 : lg.reroll2 ? 2 : lg.reroll1 ? 1 : 0);
-  window.BBChamp = { RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
+  window.BBChamp = { SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
 })();

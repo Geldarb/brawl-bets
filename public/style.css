@@ -227,3 +227,50 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .lgrow{display:flex;align-items:center;gap:8px;background:linear-gradient(#3a2470,#24164a);border:3px solid #16121f;border-radius:14px;padding:8px;margin-bottom:8px}.lgrow.own{opacity:.75}
 .lgrow .tx{flex:1;display:flex;flex-direction:column;font-size:14px}.lgrow .tx span{font-size:11px;color:#cdb8ff}.lgown{color:#7dff9a;font-weight:900}
 .chip.leg{border-color:#ffc21a}.chip:disabled{opacity:.45}
+
+/* v0.5 stakes */
+.stakes button small{display:block;font-size:12px;color:#ffd23d;font-weight:800;margin-top:1px}
+.stakes button.sel small{color:#c2185b}
+.customrow{display:flex;gap:8px;margin-top:8px}.customrow input{flex:1;min-width:0;height:50px;border-radius:12px;border:3px solid #16121f;background:#f7f4ea;color:#16121f;font-size:20px;font-weight:800;padding:0 12px}
+.customrow .smallbtn{height:50px;min-width:80px;background:#3fc43a;font-weight:900}
+.customerr{color:#ff8a8a;font-size:13px;font-weight:700;min-height:0;text-align:center;margin-top:4px}
+.stakes button{height:64px;font-size:18px;line-height:1.05}
+.iconbtn.off{opacity:.45;text-decoration:line-through}
+
+/* v0.5 stats info + signature */
+.infobtn{background:#2d6fe0;border:3px solid #16121f;border-radius:10px;min-height:34px;padding:0 10px;font-size:13px;font-weight:800;color:#fff}
+.infobtn.big{width:100%;min-height:48px;font-size:16px;margin-top:6px}
+#betInfoBtn{display:block;margin:4px auto 0}
+.info-box{max-height:calc(100dvh - 40px);display:flex;flex-direction:column;width:min(94vw,440px)}
+.info-body{overflow-y:auto;flex:1 1 auto;min-height:0;text-align:left;font-size:16px;line-height:1.4;margin:8px 0 10px}
+.silead{font-size:15px;color:#cdb8ff;margin:0 0 8px}
+.si{background:#16121f;border-radius:12px;padding:8px 12px;margin-bottom:8px}.sih{font-size:20px;font-weight:900}.si p{margin:2px 0 4px}.si ul{margin:0;padding-left:20px;font-size:15px}.si li{margin:2px 0}
+.sigbox{background:linear-gradient(#7a2a00,#3a1400);border:3px solid #ff9a2a;border-radius:16px;padding:10px;margin-top:10px;box-shadow:0 0 16px #ff9a2a88}
+.sigtitle{text-align:center;font-weight:900;font-size:20px;color:#ffd23d;font-style:italic}
+.sigsum{text-align:center;font-size:15px;margin:10px 0 0}.sigsum b{color:#ffd23d;font-size:20px}
+.taglist span.sig{background:linear-gradient(#ffcf3a,#e08a00);color:#2a1600}
+
+/* v0.5 multiplayer */
+.mpbtn{width:100%;margin-top:10px;min-height:60px;font-size:19px;font-weight:900;background:linear-gradient(#3ec4ff,#1b6fd8);color:#fff;border:4px solid #16121f;border-radius:16px;box-shadow:0 4px 0 #0c0716;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.mpbtn small{font-size:12px;font-weight:700;color:#e0f4ff}
+.roombar{display:none;background:linear-gradient(#1b4fb8,#123070);border:3px solid #16121f;border-radius:14px;margin:0 12px 6px;padding:6px 8px}
+body.inroom .roombar{display:block}
+.rbtop{display:flex;align-items:center;gap:6px}.rbtop span{flex:1;font-size:16px}.rbtop b{font-size:24px;letter-spacing:3px;color:#ffd23d}.rbtop .smallbtn{height:40px;padding:0 10px;font-size:13px}
+.rblink{font-size:11px;color:#bcd4ff;word-break:break-all}.rbconn{font-size:12px;color:#ffd23d}
+.rp{display:flex;justify-content:space-between;gap:6px;font-size:13px;background:#0e1d45;border-radius:8px;padding:4px 8px;margin-top:4px}.rp.me{outline:2px solid #ffd23d}.rp.wait{justify-content:center;color:#bcd4ff}
+.room-only{display:none}body.inroom .room-only{display:block}
+body.inroom #champBtn,body.inroom #champRetire,body.inroom #mpBtn,body.inroom .navrow,body.inroom #rerollBtn,body.inroom .scout{display:none!important}
+.ordiv{text-align:center;margin:16px 0 4px;color:#cdb8ff;font-weight:800}.codein{text-transform:uppercase;letter-spacing:8px;text-align:center;font-size:28px}
+.joinbtn{background:linear-gradient(#3ec4ff,#1b6fd8)}#mpCreate,.joinbtn{margin-top:10px}
+.mpstatus{text-align:center;font-size:15px;margin-top:12px;min-height:20px}.mpstatus.err{color:#ff8a8a}.mpstatus.wake{color:#ffd23d}
+.cnote.big{font-size:15px}
+.mpresults{margin:8px 0}.mpresults .rp{font-size:15px;padding:6px 10px}
+
+/* v0.5 kit + skip */
+.skipbtn{min-height:46px;background:transparent;border:3px dashed #8a78b8;border-radius:12px;color:#cdb8ff;font-size:15px;font-weight:800}
+.kitbtn{background:#5a3ab8;min-height:50px;font-size:16px}.kitbtn.top{margin-top:8px}
+.kitrow{display:flex;align-items:center;gap:8px;background:linear-gradient(#3a2470,#24164a);border:3px solid #16121f;border-radius:14px;padding:8px;margin-bottom:8px}
+.kitrow.rC{border-color:#9aa3b5}.kitrow.rR{border-color:#3d8bff}.kitrow.rL{border-color:#ffc21a;box-shadow:0 0 10px #ffc21a88}.kitrow.learnt{border-color:#b0399a}
+.kitrow .tx{flex:1;min-width:0;display:flex;flex-direction:column;font-size:15px}.kitrow .tx span{font-size:13px;color:#e0d6ff;line-height:1.35}.kitrow small{color:#cdb8ff;font-weight:600}
+.rt{font-style:normal;font-size:10px;padding:1px 6px;border-radius:8px;vertical-align:2px}.rt.rC{background:#5d6577}.rt.rR{background:#2d7bff}.rt.rL{background:#e0a000;color:#2a1600}
+.discard{min-width:84px;height:46px;background:#c62828;border:3px solid #16121f;border-radius:12px;font-weight:900;color:#fff}.kitlock{font-size:12px;color:#9a88c8;white-space:nowrap}

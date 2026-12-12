@@ -12,18 +12,24 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.4">
+<link rel="stylesheet" href="style.css?v=0.5">
 </head>
 <body>
 <div id="app">
   <header id="top">
     <div class="logo">BRAWL<span>BETS</span></div>
     <div class="coins" id="coins"><span class="coin"></span><b id="coinVal">100</b></div>
-    <button id="muteBtn" class="iconbtn" aria-label="Sound">🔊</button>
+    <button id="musicBtn" class="iconbtn" aria-label="Music">🎵</button>
+    <button id="muteBtn" class="iconbtn" aria-label="Sound effects">🔊</button>
     <button id="fsBtn" class="iconbtn" aria-label="Fullscreen">⛶</button>
   </header>
 
   <main id="betScreen" class="screen active">
+    <div class="roombar" id="roomBar">
+      <div class="rbtop"><span>Room <b id="roomCode">----</b></span><button id="roomShare" class="smallbtn">🔗 Share link</button><button id="roomLeave" class="smallbtn">Leave</button></div>
+      <div class="rblink" id="roomLink"></div><div class="rbconn" id="roomConn"></div>
+      <div id="roomPlayers"></div>
+    </div>
     <div class="panel-scroll">
       <div class="arena-line" id="arenaLine">Tonight at the Sunset Dojo Rooftop</div>
       <div class="cards">
@@ -32,20 +38,24 @@
         <button class="card" id="cardB" data-side="1"></button>
       </div>
       <div class="hint" id="pickHint">Tap a fighter to back them</div>
+      <button class="infobtn" id="betInfoBtn">ℹ️ Stats info</button>
       <div class="h2h" id="h2h"></div>
       <div class="bettypes" id="betTypes">
         <button data-type="win">Winner</button><button data-type="ko">K.O.</button><button data-type="flawless">Flawless</button><button data-type="time">Time</button>
       </div>
       <div class="stakes" id="stakes">
-        <button data-stake="10">10</button>
-        <button data-stake="25">25</button>
-        <button data-stake="50">50</button>
-        <button data-stake="all">All in</button>
+        <button data-stake="p25">25%<small></small></button>
+        <button data-stake="p50">50%<small></small></button>
+        <button data-stake="all">ALL IN<small></small></button>
+        <button data-stake="custom">Custom<small></small></button>
       </div>
+      <div class="customrow" id="customRow" style="display:none"><input id="customAmt" type="number" inputmode="numeric" min="1" step="1" placeholder="Coins to bet"><button id="customOk" class="smallbtn">Set</button></div><div class="customerr" id="customErr"></div>
       <div class="returns" id="returns">Pick a fighter and a stake</div>
       <button id="fightBtn" class="bigbtn" disabled>FIGHT!</button>
+      <button id="watchBtn" class="smallbtn wide room-only">👀 Just watch</button>
       <div class="scout"><button id="scoutBtn" class="smallbtn">🔍 Scout report <small>25</small></button><div id="scoutText"></div></div>
       <button id="champBtn" class="champbtn">👑 Champion Mode <small>build a fighter, survive the gauntlet</small></button>
+      <button id="mpBtn" class="mpbtn">👥 Play with a friend <small>same fight, live, each bets their own coins</small></button>
       <button id="champRetire" class="retirebtn" style="display:none">🏳 Retire Champion</button>
       <div class="navrow">
         <button id="shopBtn" class="navbtn">🛒 Shop</button>
@@ -54,7 +64,7 @@
       </div>
       <div class="row-foot">
         <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
-        <span class="ver">v0.4</span>
+        <span class="ver">v0.5</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -88,6 +98,19 @@
     <div class="feed" id="feed"></div>
   </main>
 
+  <main id="mpScreen" class="screen">
+    <div class="subhead"><button id="mpBack" class="smallbtn">← Back</button><b>Play with a friend</b><span></span></div>
+    <div class="panel-scroll">
+      <div class="cnote center big">Watch the same fight live. Each of you bets your own coins. No accounts, just a nickname.</div>
+      <label class="clab">Your nickname</label><input id="mpNick" class="cname" maxlength="14" placeholder="e.g. Brad">
+      <button id="mpCreate" class="bigbtn">CREATE ROOM</button>
+      <div class="ordiv">or join a friend</div>
+      <label class="clab">Room code</label><input id="mpCode" class="cname codein" maxlength="4" autocapitalize="characters" placeholder="ABCD">
+      <button id="mpJoin" class="bigbtn joinbtn">JOIN ROOM</button>
+      <div id="mpStatus" class="mpstatus"></div>
+    </div>
+  </main>
+
   <main id="champScreen" class="screen">
     <div class="subhead"><button class="backBtn smallbtn">← Back</button><b id="champHead">Champion Mode</b><span class="coins mini"><span class="coin"></span><b id="champCoins">0</b></span></div>
     <div class="panel-scroll" id="champBody"></div>
@@ -113,9 +136,19 @@
       <div class="res-rounds" id="resRounds"></div>
       <div class="res-money" id="resMoney"></div>
       <div class="res-bal" id="resBal"></div>
+      <div id="mpResults" class="mpresults" style="display:none"></div>
       <button class="bigbtn" id="nextBtn">Next fight</button>
+      <button class="smallbtn wide" id="rematchBtn" style="display:none">🔁 Rematch (same fighters)</button>
     </div>
   </div>
+  <div class="modal" id="infoModal">
+    <div class="modal-box info-box">
+      <div class="res-title">ℹ️ Stats info</div>
+      <div class="info-body" id="infoBody"></div>
+      <button class="bigbtn" id="infoClose">Close</button>
+    </div>
+  </div>
+
   <div class="modal" id="msgModal">
     <div class="modal-box">
       <div class="res-title" id="msgTitle"></div>
@@ -126,9 +159,10 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/sim.js?v=0.4"></script>
-<script src="js/art.js?v=0.4"></script>
-<script src="js/champ.js?v=0.4"></script>
-<script src="js/main.js?v=0.4"></script>
+<script src="js/audio.js?v=0.5"></script>
+<script src="js/sim.js?v=0.5"></script>
+<script src="js/art.js?v=0.5"></script>
+<script src="js/champ.js?v=0.5"></script>
+<script src="js/main.js?v=0.5"></script>
 </body>
 </html>
