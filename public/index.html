@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.5">
+<link rel="stylesheet" href="style.css?v=0.6">
 </head>
 <body>
 <div id="app">
@@ -57,6 +57,7 @@
       <button id="champBtn" class="champbtn">👑 Champion Mode <small>build a fighter, survive the gauntlet</small></button>
       <button id="mpBtn" class="mpbtn">👥 Play with a friend <small>same fight, live, each bets their own coins</small></button>
       <button id="champRetire" class="retirebtn" style="display:none">🏳 Retire Champion</button>
+      <button id="ufBtn" class="ufbtn">🥊 Ultimate Fighter <small>build a fighter, climb the world rankings</small></button>
       <div class="navrow">
         <button id="shopBtn" class="navbtn">🛒 Shop</button>
         <button id="trophyBtn" class="navbtn">🏆 Trophies</button>
@@ -64,7 +65,7 @@
       </div>
       <div class="row-foot">
         <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
-        <span class="ver">v0.5</span>
+        <span class="ver">v0.6</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -109,6 +110,11 @@
       <button id="mpJoin" class="bigbtn joinbtn">JOIN ROOM</button>
       <div id="mpStatus" class="mpstatus"></div>
     </div>
+  </main>
+
+  <main id="ufScreen" class="screen">
+    <div class="subhead"><button id="ufBack" class="smallbtn">← Back</button><b id="ufHead">Ultimate Fighter</b><span class="coins mini"><span class="coin"></span><b id="ufCoins">0</b></span></div>
+    <div class="panel-scroll" id="ufBody"></div>
   </main>
 
   <main id="champScreen" class="screen">
@@ -159,10 +165,11 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/audio.js?v=0.5"></script>
-<script src="js/sim.js?v=0.5"></script>
-<script src="js/art.js?v=0.5"></script>
-<script src="js/champ.js?v=0.5"></script>
-<script src="js/main.js?v=0.5"></script>
+<script src="js/audio.js?v=0.6"></script>
+<script src="js/sim.js?v=0.6"></script>
+<script src="js/art.js?v=0.6"></script>
+<script src="js/champ.js?v=0.6"></script>
+<script src="js/uf.js?v=0.6"></script>
+<script src="js/main.js?v=0.6"></script>
 </body>
 </html>

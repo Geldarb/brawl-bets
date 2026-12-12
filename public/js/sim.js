@@ -182,7 +182,7 @@
     return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
       hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
-      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1), dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
+      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
   }
 
   function createMatch(i, j, seed, opts) {
@@ -228,7 +228,7 @@
     if (kind === 'extra') { f.cd[xi] = mv.type ? 420 : 150; emit(m, { type: 'special', who: f.side, name: mv.name }); }
     const fs = frameScale(f.def);
     f.state = 'attack'; f.kind = kind; f.move = mv; f.phase = 'startup'; f.t = 0; f.hitDone = false;
-    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1)))];
+    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.def.uf ? f.def.uf.recMul : 1) * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1)))];
     f.atkId = ++m.atkCounter;
     if (kind === 'special') { f.meter = 0; emit(m, { type: 'special', who: f.side, name: mv.name }); }
   }
@@ -237,12 +237,35 @@
     f.state = 'jump'; f.t = 0; f.jumpT = f.pk.doubleJump ? 44 : 36; f.jvx = f.face * fwd;
   }
 
+  // v0.6 Ultimate Fighter brain: sliders + battle plan + personality. Only defs with .uf use it, so roster and champion fights are unchanged.
+  const UF_IF = { hpLow: (f) => f.hp < f.maxHp * 0.3, hpHigh: (f) => f.hp > f.maxHp * 0.7, manaFull: (f) => f.meter >= 100, oppRanged: (f, o) => isRanged(o.def),
+    oppLow: (f, o) => o.hp < o.maxHp * 0.3, losing: (f, o) => f.hp / f.maxHp < o.hp / o.maxHp - 0.15, cornered: (f) => f.x < WALL_L + 80 || f.x > WALL_R - 80, oppClose: (f, o, d) => d < 120 };
+  function ufBrain(f, o, d) {
+    const u = f.def.uf, b = { ag: u.ag, far: u.far, risk: u.risk, spAny: u.pers === 'showboat', rush: false, away: false, guard: u.blockAdd + (u.pers === 'calm' ? 0.05 : 0), fired: [] };
+    for (let i = 0; i < u.rules.length; i++) {
+      const rl = u.rules[i], test = UF_IF[rl.if]; if (!test || !test(f, o, d)) continue;
+      b.fired.push(i);
+      if (rl.then === 'defensive') { b.ag = Math.max(0.15, b.ag - 0.4); b.guard += 0.15; b.far = Math.min(1, b.far + 0.25); }
+      else if (rl.then === 'aggressive') { b.ag = Math.min(1.15, b.ag + 0.4); b.far = Math.max(0, b.far - 0.25); }
+      else if (rl.then === 'special') b.spAny = true;
+      else if (rl.then === 'rush') { b.rush = true; b.away = false; b.far = 0; }
+      else if (rl.then === 'away') { b.away = true; b.rush = false; b.far = 1; }
+      else if (rl.then === 'risky') b.risk = 1;
+      else if (rl.then === 'safe') { b.risk = 0; b.guard += 0.1; }
+    }
+    if (u.pers === 'hothead' && f.roundDmgTaken > f.maxHp * 0.25) { b.ag = Math.min(1.15, b.ag + 0.2); b.risk = Math.min(1, b.risk + 0.3); }
+    b.guard += (0.5 - b.risk) * 0.16;
+    return b;
+  }
+
   function ai(m, f, o) {
     if (!actionable(f)) return;
-    const r = m.rng, d = Math.abs(o.x - f.x), st = f.def.stats, ranged = isRanged(f.def);
+    const r = m.rng, d = Math.abs(o.x - f.x), st = f.def.stats, b = f.def.uf ? (f.brain || (f.brain = ufBrain(f, o, d))) : null;
+    let ranged = isRanged(f.def);
+    if (b) ranged = b.rush ? false : b.far > 0.62 && hasProj(f.def) ? true : b.far < 0.38 ? false : ranged;
     if (threatens(o, f, d) && o.atkId !== f.seenAtk) {
       f.seenAtk = o.atkId;
-      if (r() < K.blockBase + st.defence * K.blockPer + (f.pk.sixthSense ? 0.2 : 0) + (f.def.behave === 'defensive' ? 0.12 : 0)) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
+      if (r() < K.blockBase + st.defence * K.blockPer + (f.pk.sixthSense ? 0.2 : 0) + (f.def.behave === 'defensive' ? 0.12 : 0) + (b ? b.guard : 0)) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
     }
     // incoming projectile: block it, jump it, or eat it
     for (const p of m.projectiles) {
@@ -265,8 +288,10 @@
     for (let xi = 0; xi < 6; xi++) if (f.cd[xi] > 0) f.cd[xi]--;
     if (--f.think > 0) return;
     f.think = Math.round((16 - st.speed) * 0.9 + r() * 10);
-    const sp = f.def.sp, lr = f.def.light.range, hr = f.def.heavy.range, ag = f.def.aggr;
-    if (f.meter >= 100 && d <= sp.range && r() < 0.6) return startAttack(m, f, 'special');
+    if (b) { f.brain = ufBrain(f, o, d); Object.assign(b, f.brain); }
+    const sp = f.def.sp, lr = f.def.light.range, hr = f.def.heavy.range, ag = b ? b.ag : f.def.aggr;
+    if (f.meter >= 100 && d <= sp.range && r() < (b && b.spAny ? 0.95 : 0.6)) return startAttack(m, f, 'special');
+    if (b && b.spAny && f.meter >= 100 && d > sp.range) { f.state = 'walk'; f.walkDir = 1; return; }
     if (f.def.extra) for (let xi = 0; xi < f.def.extra.length; xi++) { const xm = f.def.extra[xi]; if (f.cd[xi] <= 0 && (xm.reach || xm.range) >= d && r() < 0.3) return startAttack(m, f, 'extra', xi); }
     const wallBehind = (f.face === 1 && f.x < WALL_L + 60) || (f.face === -1 && f.x > WALL_R - 60);
     let act;
@@ -275,16 +300,19 @@
       if (d < 150) {
         if (wallBehind && r() < 0.5) { startJump(f, 4.6); return; } // hop over to escape the corner
         act = pick(r, [['back', wallBehind ? 0.15 : 2.4], ['light', meleeL && d <= lr + 4 ? 1.6 : 0.6], ['heavy', meleeH && d <= hr + 4 ? 1.4 : 0.4], ['block', 0.14 * st.defence]]);
-      } else if (d < 480) act = pick(r, [['light', 2 * ag * (meleeL ? 0.2 : 1)], ['heavy', 1.4 * ag * (meleeH ? 0.2 : 1)], ['back', d < 240 && !wallBehind ? 1.2 : 0.15], ['in', meleeL && meleeH ? 0.2 : 0.1], ['wait', 0.5]]);
-      else act = pick(r, [['in', 1.4], ['light', meleeL ? 0 : 1], ['heavy', meleeH ? 0 : 0.6]]);
+      } else if (d < 480) act = pick(r, [['light', 2 * ag * (meleeL ? 0.2 : 1)], ['heavy', 1.4 * ag * (meleeH ? 0.2 : 1) * (b ? 0.6 + 0.8 * b.risk : 1)], ['back', (d < 240 && !wallBehind ? 1.2 : 0.15) * (b ? 0.4 + b.far * 1.2 : 1)], ['in', (meleeL && meleeH ? 0.2 : 0.1) * (b ? 0.3 + (1 - b.far) * 1.7 : 1)], ['wait', 0.5]]);
+      else act = pick(r, [['in', 1.4 * (b ? 0.5 + (1 - b.far) : 1)], ['light', meleeL ? 0 : 1], ['heavy', meleeH ? 0 : 0.6]]);
     } else {
       const chase = isRanged(o.def);
       const hm = hr < 1000, lm = lr < 1000;
-      if (lm && d <= lr + 4) act = pick(r, [['light', 3 * ag], ['heavy', hm ? 2.2 * ag : 0], ['block', 0.16 * st.defence], ['back', (chase ? 0.2 : 0.7) + (f.def.behave === 'keepaway' ? 1.2 : 0)], ['wait', 0.5]]);
-      else if (hm && d <= hr + 4) act = pick(r, [['heavy', 2 * ag], ['in', 1.8], ['wait', 0.7], ['back', 0.35], ['light', lm ? 0 : 0.6]]);
-      else act = pick(r, [['in', 3 * ag + 1 + (chase ? 1.2 : 0)], ['jumpin', chase && d > 200 ? 0.5 : 0], ['wait', 0.7], ['back', chase ? 0 : 0.35],
+      const far = b ? b.far : 0.5, rk = b ? b.risk : 0.5, inM = b ? 1.6 - far * 1.3 : 1;
+      if (lm && d <= lr + 4) act = pick(r, [['light', 3 * ag], ['heavy', hm ? 2.2 * ag * (b ? 0.6 + 0.8 * rk : 1) : 0], ['block', 0.16 * st.defence * (b ? 1.5 - rk : 1)], ['back', (chase ? 0.2 : 0.7) + (f.def.behave === 'keepaway' ? 1.2 : 0) + (b ? far * far * 3.2 : 0)], ['wait', 0.5]]);
+      else if (hm && d <= hr + 4) act = pick(r, [['heavy', 2 * ag * (b ? 0.6 + 0.8 * rk : 1)], ['in', 1.8 * inM], ['wait', 0.7], ['back', 0.35 + (b ? far * 1.2 : 0)], ['light', lm ? 0 : 0.6]]);
+      else act = pick(r, [['in', (3 * ag + 1 + (chase ? 1.2 : 0)) * inM], ['jumpin', (chase && d > 200 ? 0.5 : 0) + (b && d > 200 ? rk * 0.4 : 0)], ['wait', 0.7 + (b ? far * 1.2 : 0)], ['back', (chase ? 0 : 0.35) + (b && d < 260 ? far * 1.4 : 0)],
         ['light', lr > 1000 ? 1.2 : 0], ['heavy', hr > 1000 ? 0.8 : 0]]);
     }
+    if (b && b.rush && d > lr + 4 && lr < 1000 && (act === 'back' || act === 'wait')) act = 'in';
+    if (b && b.away && d < 220 && (act === 'in' || act === 'wait')) act = wallBehind ? act : 'back';
     if (act === 'light' || act === 'heavy') startAttack(m, f, act);
     else if (act === 'block') { f.state = 'block'; f.blockT = 10 + Math.floor(r() * 14); }
     else if (act === 'in' || act === 'back') { f.state = 'walk'; f.walkDir = act === 'in' ? 1 : -1; }
@@ -406,6 +434,7 @@
     let dmg = mv.dmg * powerMul(f) * defMul(o) * (h.special ? specialMul(f) : 1) * (0.9 + m.rng() * 0.2);
     const fp = f.pk, op = o.pk;
     if (isCrit) dmg *= K.critMul + agi(f) * K.critMulPer;
+    if (f.def.uf) dmg *= f.def.uf.dmgMul; if (o.def.uf) dmg *= o.def.uf.takeMul;
     if (fp.crit && m.rng() < 0.12) dmg *= 1.6;
     if (fp.projDmg && h.proj) dmg *= 1.3;
     if (fp.heavyHands && h.heavyNormal) dmg *= 1.25;

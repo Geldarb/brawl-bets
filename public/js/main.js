@@ -1,7 +1,7 @@
 /* Brawl Bets v0.5 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.5';
+  const VERSION = '0.6';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -69,7 +69,7 @@
   $('musicBtn').onclick = () => { save.music = !save.music; save.muted = !save.sfx && !save.music; Au.setMusic(save.music); persist(); renderMute(); };
 
   // ---------- screens + modals ----------
-  function show(id) { Au.play(id === 'fightScreen' ? 'fight' : 'menu'); ['betScreen', 'fightScreen', 'shopScreen', 'trophyScreen', 'statsScreen', 'champScreen', 'mpScreen'].forEach((s) => $(s).classList.toggle('active', s === id)); }
+  function show(id) { Au.play(id === 'fightScreen' ? 'fight' : 'menu'); ['betScreen', 'fightScreen', 'shopScreen', 'trophyScreen', 'statsScreen', 'champScreen', 'mpScreen', 'ufScreen'].forEach((s) => $(s).classList.toggle('active', s === id)); }
   let msgCb = null;
   function showMsg(title, body, btn, cb, cancel) { $('msgTitle').textContent = title; $('msgBody').innerHTML = body; $('msgBtn').textContent = btn || "Let's go!"; msgCb = cb || null; $('msgCancel').style.display = cancel ? '' : 'none'; $('msgCancel').textContent = cancel || ''; $('msgModal').classList.add('show'); }
   $('msgBtn').onclick = () => { $('msgModal').classList.remove('show'); const cb = msgCb; msgCb = null; if (cb) cb(); checkBroke(); };
@@ -275,6 +275,7 @@
     $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
     ['A', 'B'].forEach((L, i) => { const mg = !!match.f[i].def.magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
     if (b.mp) { $('slip').innerHTML = '👥 <b>Room ' + b.mp + '</b><br>' + (b.watch ? 'Just watching' : b.stake + ' on ' + R[b.pick === 0 ? b.a : b.b].name.split(' ')[0] + ' @ ' + b.odds.toFixed(2) + ' → ' + Math.round(b.stake * b.odds)); $('feed').innerHTML = ''; lastT = performance.now(); return; }
+    if (b.uf) { $('slip').innerHTML = '🥊 <b>Ultimate Fighter</b> · #' + save.uf.rank + ' vs #' + save.uf.opp.rank + (save.uf.opp.rival ? ' (rival!)' : '') + '<br>Win: +' + U.coinsFor(save.uf, save.uf.opp, true) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.champ) { $('slip').innerHTML = '👑 <b>Champion run</b> · fight ' + (save.champ.wins + 1) + '<br>Win: +' + C.coinsFor(save.champ.wins) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     const backed = R[b.pick === 0 ? b.a : b.b].name;
     $('slip').innerHTML = (b.type === 'time' ? '<b>Goes to time</b>' : 'You backed <b>' + backed + '</b>' + (b.type !== 'win' ? ' · ' + Sim.BET_TYPES[b.type].name : '')) + '<br>' + b.stake + ' coins @ ' + b.odds.toFixed(2) + ' → ' + Math.round(b.stake * b.odds);
@@ -313,7 +314,7 @@
         if (e.type === 'ko') { announce(e.flawless ? 'FLAWLESS<br>K.O.!' : 'K.O.!', 'ko'); flash('#fff'); shake = { t: 0.35, amp: 7 }; Snd.ko(); Snd.say(e.flawless ? 'Flawless! K.O.!' : 'K.O.!'); if (save.sel.fx === 'confetti') for (let i = 0; i < 60; i++) { const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 7; fx.push({ k: 'conf', x: match.f[1 - e.winner].x, y: 120, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 4, life: 1.4, max: 1.4, col: ['#ff3d6a', '#ffd23d', '#3dfcff', '#7dff9a', '#c98bff'][i % 5] }); } }
         else { announce(e.type === 'time' ? 'TIME!' : 'DECISION!', 'time'); flash('#8fd8ff'); Snd.say(e.type === 'time' ? 'Time!' : 'Judges decision'); }
         feed('Round ' + e.round + ': <b>' + wn + '</b> ' + (e.type === 'ko' ? 'by K.O.' : 'on time'));
-        if (save.sel.taunt) bubbles.push({ side: e.winner, text: save.sel.taunt, life: 2.2 });
+        const tt = match.f[e.winner].def.taunts; if (tt) bubbles.push({ side: e.winner, text: tt[Math.floor(Math.random() * tt.length)], life: 2.2 }); else if (save.sel.taunt) bubbles.push({ side: e.winner, text: save.sel.taunt, life: 2.2 });
       }
       else if (e.type === 'special') { if (match.f[e.who].move && match.f[e.who].move.sig) { Au.ult(); flash(match.f[e.who].def.sp.colour + '88'); shake = { t: 0.3, amp: 5 }; } spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
       else if (e.type === 'hit') hitFx(e);
@@ -333,6 +334,7 @@
     const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)); lastT = now;
     if ($('betScreen').classList.contains('active')) { drawCards(now / 1000); return; }
     if ($('champScreen').classList.contains('active')) { drawChampCanvases(now / 1000); return; }
+    if ($('ufScreen').classList.contains('active')) { drawUfCanvases(now / 1000); return; }
     if (!match || !$('fightScreen').classList.contains('active')) return;
     let steps = 0;
     if (bet && bet.mp && mpFightSync) { // multiplayer: follow the shared server clock instead of local time
@@ -381,10 +383,10 @@
     const over = match.phase === 'over' || match.phase === 'roundEnd';
     const lastW = match.roundLog.length ? match.roundLog[match.roundLog.length - 1].winner : -1;
     const order = match.f[0].state === 'attack' ? [1, 0] : [0, 1];
-    const winTag = 'win:' + (save.sel.pose || 'win');
+    const winTagOf = (f) => 'win:' + (f.def.winPose || save.sel.pose || 'win');
     for (const i of order) {
       const f = match.f[i], d = f.idx >= 0 ? defOf(f.idx) : f.def;
-      let mo = null; if (match.phase === 'over') mo = match.winner === i ? winTag : 'lose'; else if (over && lastW === i) mo = winTag;
+      let mo = null; if (match.phase === 'over') mo = match.winner === i ? winTagOf(f) : 'lose'; else if (over && lastW === i) mo = winTagOf(f);
       const tgt = Art.targetPose(f, time, Math.min(1, acc), mo);
       disp[i] = Art.smoothPose(disp[i], tgt, dt * Math.min(speed, 3));
       const [sx, sy] = toS(pos[i].x, pos[i].y);
@@ -516,6 +518,7 @@
   function finishFight() {
     resolved = true;
     if (bet.champ) return champFinish();
+    if (bet.uf) return ufFinish();
     if (bet.mp) return mpFinish(Sim.recordOf(match));
     const b = bet, rec = Sim.recordOf(match), res = settle(b, rec), w = match.winner;
     $('resTitle').textContent = match.f[w].def.name + ' wins!';
@@ -530,6 +533,7 @@
   $('nextBtn').onclick = () => {
     $('resultModal').classList.remove('show');
     if (bet && bet.champ) { match = null; bet = null; openChamp(save.champ ? 'hub' : 'hall'); return; }
+    if (bet && bet.uf) { match = null; bet = null; openUf(save.uf ? 'career' : 'create'); return; }
     if (bet && bet.mp) { if (isHost()) hostPickMatchup(false); else $('resultModal').classList.add('show'); return; }
     match = null; show('betScreen');
     newMatchup(); checkBroke();
@@ -549,7 +553,11 @@
       row('🔮', 'Mana', '#8fd8ff', 'Magic styles (✨) use a mana bar instead of a super bar.', ['Fills on its own: +' + K.mana + ' per tick (about ' + (K.mana * 60).toFixed(1) + '% a second), plus from landing hits', 'When it hits 100%, they cast their big spell (or signature move)']) +
       row('🎲', 'Crits & lucky dodges', '#ffd23d', 'Rare swings in every fight. Nothing is ever fixed.', ['Base crit chance ' + pct(K.critBase) + ', hitting ×' + K.critMul, 'Base lucky-dodge chance ' + pct(K.dodgeBase), 'Fast fighters (Speed above ' + K.agiFrom + ') get a little more of both']) +
       row('🃏', 'Perks', '#3d8bff', 'Pick 1 of 3 after each Champion win.', ['Common 70% · Rare 25% · Legendary 5%', 'Tough paths guarantee Rare or better next']) +
-      row('🌟', 'Signature move', '#ff9a2a', 'Unlocked at 10 wins in Champion Mode.', ['Build it from an effect, an element and an animation, then name it', 'It becomes your super (fires at a full bar). Your old special stays as a cooldown move']);
+      row('🌟', 'Signature move', '#ff9a2a', 'Unlocked at 10 wins in Champion Mode.', ['Build it from an effect, an element and an animation, then name it', 'It becomes your super (fires at a full bar) and replaces your old special']) +
+      row('🥊', 'Ultimate Fighter: brain', '#ff9a2a', 'Your sliders and battle plan really drive the fight AI.', ['<b>Aggressive slider</b>: aggression 0.25 (all the way defensive) to 1.05 (all the way aggressive). Roster fighters sit between 0.5 and 0.75', '<b>Close ↔ Far</b>: far fighters back off and wait; ranged styles past 62% fight at range, below 38% they rush in', '<b>Safe ↔ Risky</b>: up to ±8% block chance, risky throws up to 40% more heavies and jump-ins', '<b>Battle plan</b>: rules are checked at every decision. Defensive −0.4 aggression +15% block; Aggressive +0.4; Rush in / Keep away override the Far slider']) +
+      row('🐯', 'Stances', '#ff9a2a', 'Speed, guard and damage trade-offs.', Object.values(window.BBUF.STANCES).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.d)) +
+      row('🧠', 'Personality & tactics', '#ff9a2a', 'Small quirks, never a fixed result.', Object.values(window.BBUF.PERS).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.quirk).concat(['<b>Pre-fight tactic</b>: the right counter to the foe\'s style gives +3.5% damage and −3% damage taken (+60% for a Tactician). The win chance updates to show it'])) +
+      row('🏋', 'Career, camp & wear', '#ff9a2a', 'Real-time training, gentle injuries.', ['Win: +2 stat points, coins, climb the rankings. Lose: +5 coins, drop 3–5 places. The career never ends', 'Quick session 30 s, 30 coins: +1 stat. Rest day 2 min, free: clears fatigue and injury. 8-hour camp, 150 coins: +4 points and a full heal', 'Fatigue: +1 per fight (max 3), each level −1 Speed and −1 Power, fades 1 level per 30 min', 'Injury: 8% after a loss, 3% after a win, −2 to one stat until you rest', 'Caps keep the fight engine stable: Speed ' + window.BBUF.CAPS.speed + ', Defence ' + window.BBUF.CAPS.defence + ', Special ' + window.BBUF.CAPS.special + '. Power and HP grow forever', 'Style evolution at ' + window.BBUF.EVO_AT.join(' and ') + ' wins: pick one of two advanced versions']);
   }
   function openStatsInfo() { $('infoBody').innerHTML = statsInfoHtml(); $('infoModal').classList.add('show'); $('infoBody').scrollTop = 0; }
   $('infoClose').onclick = () => $('infoModal').classList.remove('show');
@@ -571,6 +579,7 @@
   const ptsLeft = (d) => 25 + C.startBonus(LG()) - C.STAT_KEYS.reduce((t, k) => t + d.stats[k], 0);
   function openChamp(view) { champView = view || (save.champ ? 'hub' : 'create'); if (champView === 'create' && !draft) draft = newDraft(); $('champCoins').textContent = save.coins; show('champScreen'); renderChamp(); }
   function renderChampEntry() {
+    renderUfEntry();
     const c = save.champ;
     $('champBtn').innerHTML = c ? '👑 Continue ' + esc(c.name) + ' <small>🔥 ' + c.wins + ' win streak · tap to carry on</small>' : '👑 Champion Mode <small>build a fighter, survive the gauntlet</small>';
     $('champRetire').style.display = c && !c.pending ? '' : 'none';
@@ -1039,6 +1048,190 @@
   $('rematchBtn').onclick = () => { if (isHost()) hostPickMatchup(true); };
   window.MP = { onStake() { renderRoom(); } };
 
+  // ---------- v0.6 Ultimate Fighter (career mode) ----------
+  const U = window.BBUF;
+  if (save.uf === undefined) save.uf = null;
+  if (!save.ufBoard) save.ufBoard = [];
+  if (!save.ufBest) save.ufBest = { rank: 0, wins: 0, score: 0 };
+  let ufView = 'career', ufDraft = null, ufWin = null, ufTimer = null, ufQStat = 'power';
+  const ufPose = { a: null, b: null };
+  const fmtLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + 'h ' + String(m).padStart(2, '0') + 'm ' : m + ':') + String(x).padStart(2, '0') + (h ? 's' : ''); };
+  function ufNewDraft() { const d = newDraft(); return { name: '', style: d.style, look: d.look, stats: { power: 5, speed: 5, defence: 5, hp: 5, special: 5 }, ag: 55, far: 40, risk: 50, rules: [{ if: 'hpLow', then: 'defensive' }, { if: 'manaFull', then: 'special' }], stance: 'tiger', pers: 'calm' }; }
+  const ufLeft = (d) => U.START_PTS - C.STAT_KEYS.reduce((t, k) => t + d.stats[k], 0);
+  function renderUfEntry() {
+    const c = save.uf, b = $('ufBtn'); if (!b) return;
+    b.innerHTML = c ? '🥊 Ultimate Fighter <small>#' + c.rank + ' ' + esc(c.name) + ' · ' + c.wins + '-' + c.losses + (c.train ? ' · 🏋 training' : '') + ' · tap to carry on</small>' : '🥊 Ultimate Fighter <small>build a fighter, climb the world rankings</small>';
+  }
+  function openUf(view) { ufView = view || (save.uf ? 'career' : 'create'); if (ufView === 'create' && !ufDraft) ufDraft = ufNewDraft(); show('ufScreen'); renderUf(); }
+  $('ufBtn').onclick = () => openUf();
+  $('ufBack').onclick = () => { if (save.uf && ufView !== 'career' && ufView !== 'create') { openUf('career'); return; } clearInterval(ufTimer); show('betScreen'); renderBet(); };
+  function ufKeep(fn) { const el = $('ufBody'), y = el.scrollTop; fn(); el.scrollTop = y; }
+  function slider(key, l, r, v) { return '<div class="ufsl"><div class="ufsll"><span>' + l + '</span><b id="sv_' + key + '">' + v + '</b><span>' + r + '</span></div><input type="range" min="0" max="100" step="5" value="' + v + '" data-sl="' + key + '"></div>'; }
+  function brainHtml(d) {
+    const opt = (list, cur) => list.map((o) => '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>').join('');
+    return '<label class="clab">Behaviour <button class="infobtn" data-info="1">ℹ️ Stats info</button></label>' + slider('ag', '🛡 Defensive', '⚔️ Aggressive', d.ag) + slider('far', '👊 Close', '🏹 Far', d.far) + slider('risk', '🧱 Safe', '🎲 Risky', d.risk) +
+      '<label class="clab">Battle plan <small>(2–4 rules, checked every decision)</small></label>' +
+      d.rules.map((r, i) => '<div class="ufrule"><span>If</span><select data-rif="' + i + '">' + opt(U.IFS, r.if) + '</select><span>→</span><select data-rthen="' + i + '">' + opt(U.THENS, r.then) + '</select><button class="rdel" data-rdel="' + i + '"' + (d.rules.length <= 2 ? ' disabled' : '') + '>✕</button></div>').join('') +
+      (d.rules.length < 4 ? '<button class="smallbtn wide" id="ufAddRule">+ Add a rule</button>' : '') +
+      '<label class="clab">Stance</label><div class="chiprow">' + Object.keys(U.STANCES).map((k) => '<button class="chip' + (d.stance === k ? ' sel' : '') + '" data-ufg="stance" data-k="' + k + '">' + U.STANCES[k].icon + ' ' + U.STANCES[k].n + '</button>').join('') + '</div><div class="cnote">' + U.STANCES[d.stance].d + '</div>';
+  }
+  function bindBrain(el, d, onChange) {
+    el.querySelectorAll('[data-sl]').forEach((s) => { s.oninput = () => { d[s.dataset.sl] = +s.value; $('sv_' + s.dataset.sl).textContent = s.value; }; s.onchange = () => onChange(false); });
+    el.querySelectorAll('[data-rif]').forEach((s) => { s.onchange = () => { d.rules[+s.dataset.rif].if = s.value; onChange(false); }; });
+    el.querySelectorAll('[data-rthen]').forEach((s) => { s.onchange = () => { d.rules[+s.dataset.rthen].then = s.value; onChange(false); }; });
+    el.querySelectorAll('[data-rdel]').forEach((b) => { b.onclick = () => { if (d.rules.length > 2) { d.rules.splice(+b.dataset.rdel, 1); onChange(true); } }; });
+    if ($('ufAddRule')) $('ufAddRule').onclick = () => { if (d.rules.length < 4) { d.rules.push({ if: 'oppRanged', then: 'rush' }); onChange(true); } };
+    el.querySelectorAll('[data-ufg]').forEach((b) => { b.onclick = () => { d[b.dataset.ufg] = b.dataset.k; onChange(true); }; });
+    el.querySelectorAll('[data-info]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); openStatsInfo(); }; });
+  }
+  function renderUf() {
+    const el = $('ufBody'); champWinTok++; clearInterval(ufTimer); $('ufCoins').textContent = save.coins;
+    const c = save.uf;
+    if (c) { const fin = U.finishTrain(c, Date.now()); if (fin) { persist(); setTimeout(() => showMsg('Training complete! 🏋', fin.kind === 'quick' ? '+1 <b>' + fin.gain + '</b> and a little less tired.' : fin.kind === 'afk' ? 'Big camp done: <b>+4 stat points</b> to spend, fully rested and healed.' : 'Fully rested. Fatigue and injuries cleared.', 'Nice!'), 0); } }
+    if (!c && ufView !== 'create' && ufView !== 'board') ufView = 'create';
+    if (ufView === 'create') return ufCreate(el);
+    if (ufView === 'plan') return ufPlan(el);
+    if (ufView === 'camp') return ufCamp(el);
+    if (ufView === 'board') return ufBoard(el);
+    ufCareer(el);
+  }
+  function ufCreate(el) {
+    const d = ufDraft || (ufDraft = ufNewDraft()), L = d.look, left = ufLeft(d), sd = C.STYLES.find((s) => s.k === d.style);
+    $('ufHead').textContent = 'Build your fighter';
+    el.innerHTML = '<div class="cprev"><canvas id="ufCv" width="300" height="300"></canvas></div>' +
+      '<label class="clab">Name</label><input id="ufName" class="cname" maxlength="14" placeholder="Name your fighter" value="' + esc(d.name) + '">' +
+      '<label class="clab">Fighting style</label><div class="stylegrid">' + C.STYLES.map((s) => { const lock = s.legacy && !LG()[s.k]; return '<button class="chip' + (s.k === d.style ? ' sel' : '') + '" data-g="style" data-k="' + s.k + '"' + (lock ? ' disabled' : '') + '>' + (lock ? '🔒 ' : '') + s.n + (R[s.a].magic ? ' ✨' : '') + '</button>'; }).join('') + '</div>' +
+      '<div class="cnote">Moves: ' + ['light', 'heavy', 'sp'].map((k) => R[sd.a][k].name).join(' · ') + ' · evolves at ' + U.EVO_AT.join(' and ') + ' wins into ' + U.EVO[d.style].join(' or ') + '</div>' +
+      brainHtml(d) +
+      '<label class="clab">Personality</label><div class="chiprow">' + Object.keys(U.PERS).map((k) => '<button class="chip' + (d.pers === k ? ' sel' : '') + '" data-ufg="pers" data-k="' + k + '">' + U.PERS[k].icon + ' ' + U.PERS[k].n + '</button>').join('') + '</div><div class="cnote">' + U.PERS[d.pers].quirk + ' Taunt: "' + U.PERS[d.pers].taunts[0] + '"</div>' +
+      '<label class="clab">Face</label>' + chips('face', C.LOOK.face, L.face) + '<label class="clab">Hair &amp; headwear</label>' + chips('hair', C.LOOK.hair, L.hair) + swatches('hairCol', C.HAIRS, L.hairCol) +
+      '<label class="clab">Skin</label>' + swatches('skin', C.SKINS, L.skin) + '<label class="clab">Top</label>' + chips('top', C.LOOK.top, L.top) + '<label class="clab">Bottoms</label>' + chips('bottom', C.LOOK.bottom, L.bottom) +
+      '<label class="clab">Main colour</label>' + swatches('main', C.COLOURS, L.main) +
+      '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map((o) => '<button class="chip' + (L.acc[o[0]] ? ' sel' : '') + '" data-g="acc" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>' +
+      '<label class="clab">Weapon</label>' + chips('weapon', C.LOOK.weapon, L.weapon) + '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
+      '<label class="clab">Stats <span class="ptsleft' + (left ? '' : ' done') + '">' + left + ' points left</span></label>' + statRows(d.stats, (k) => left > 0 && !(U.CAPS[k] && d.stats[k] >= U.CAPS[k]), (k) => d.stats[k] > 2) +
+      '<button id="ufStart" class="bigbtn"' + (left || !d.name.trim() ? ' disabled' : '') + '>START CAREER</button><div class="cnote center">' + (!d.name.trim() ? 'Give your fighter a name' : left ? 'Spend all your points' : 'Start at #100 in the world. Losses just drop you down; the career never ends.') + '</div>' +
+      (save.ufBoard.length ? '<button class="smallbtn wide" id="ufToBoard">🏆 Leaderboard</button>' : '');
+    $('ufName').oninput = (e) => { d.name = e.target.value.replace(/[^A-Za-z0-9 '\-.]/g, '').slice(0, 14); if (e.target.value !== d.name) e.target.value = d.name; $('ufStart').disabled = !!ufLeft(d) || !d.name.trim(); };
+    el.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = b.dataset.g, k = b.dataset.k; if (g === 'style') d.style = k; else if (g === 'acc') L.acc[k] = !L.acc[k]; else L[g] = k; ufKeep(() => ufCreate(el)); }; });
+    el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.add]++; ufKeep(() => ufCreate(el)); }; });
+    el.querySelectorAll('[data-sub]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.sub]--; ufKeep(() => ufCreate(el)); }; });
+    bindBrain(el, d, (re) => { if (re) ufKeep(() => ufCreate(el)); });
+    $('ufStart').onclick = () => { if (ufLeft(d) || !d.name.trim()) return; save.uf = U.newCareer(Object.assign({}, d, { name: d.name.trim() }), Math.random, Date.now()); ufDraft = null; persist(); openUf('career'); };
+    if ($('ufToBoard')) $('ufToBoard').onclick = () => openUf('board');
+  }
+  function ufPlan(el) {
+    const c = save.uf; $('ufHead').textContent = '🧠 Battle plan';
+    el.innerHTML = '<div class="cnote center big">Tweak how ' + esc(c.name) + ' fights. Changes count from the next fight.</div>' + brainHtml(c) + '<button class="bigbtn" id="ufPlanDone">Done</button>';
+    bindBrain(el, c, (re) => { persist(); if (re) ufKeep(() => ufPlan(el)); });
+    $('ufPlanDone').onclick = () => openUf('career');
+  }
+  const ufStatus = (c, now) => {
+    const out = [], fat = U.fatigueOf(c, now);
+    if (fat) out.push('<div class="ufst fat">😓 Fatigue ' + fat + '/3: −' + fat + ' Speed, −' + fat + ' Power. Fades 1 level every 30 min, or rest.</div>');
+    if (c.injury) out.push('<div class="ufst inj">🤕 Injured: −' + c.injury.amt + ' ' + c.injury.stat + ' until you rest or do the 8-hour camp.</div>');
+    if (c.train) out.push('<div class="ufst trn">🏋 ' + U.CAMP[c.train.kind].n + ': <b id="ufCountS">' + fmtLeft(c.train.end - now) + '</b> left</div>');
+    return out.join('');
+  };
+  function ufCareer(el) {
+    const c = save.uf, now = Date.now(), od = U.oppDef(c.opp), tend = U.tendOf(od), T = U.TEND[tend], best = Object.keys(U.TACTICS).find((k) => U.TACTICS[k].beats === tend);
+    const eff = U.capped(U.effStats(c, now)), ev = U.evoOptions(c), rv = c.rival, nextRival = 5 - (c.fights % 5);
+    $('ufHead').textContent = '🥊 ' + c.name;
+    const winRank = U.rankAfter(c, c.opp, true, () => 0), loseRank = Math.min(100, c.rank + 3);
+    el.innerHTML = '<div class="ufhero"><canvas id="ufCv" width="220" height="240"></canvas><div class="ufhi"><div class="ufrank">#' + c.rank + '</div><div class="uftitle">' + U.evoTitle(c) + '</div>' +
+        '<div class="ufrec">' + c.wins + 'W – ' + c.losses + 'L' + (c.streak > 1 ? ' · 🔥' + c.streak : '') + '</div><div class="ufrec">Best #' + c.best + (c.defences ? ' · 👑 ' + c.defences + ' defences' : '') + '</div><div class="ufrec">Score <b>' + c.score + '</b></div>' +
+        '<div class="ufrec small">' + U.STANCES[c.stance].icon + ' ' + U.STANCES[c.stance].n + ' · ' + U.PERS[c.pers].icon + ' ' + U.PERS[c.pers].n + '</div></div></div>' +
+      ufStatus(c, now) +
+      (ev ? '<div class="sigbox"><div class="sigtitle">🧬 STYLE EVOLUTION!</div><div class="cnote center">' + c.wins + ' wins. Choose how your style grows. It\'s permanent.</div><div class="offers">' + ev.map((o) => '<button class="offer rR" data-evo="' + o.i + '"><b>' + o.name + '</b><span>' + o.d + '</span></button>').join('') + '</div></div>' : '') +
+      (c.pts > 0 ? '<label class="clab">Spend stat points <span class="ptsleft">' + c.pts + ' left</span></label>' + statRows(c.stats, (k) => !(U.CAPS[k] && c.stats[k] >= U.CAPS[k])) : '') +
+      '<div class="ufnext' + (c.opp.rival ? ' rival' : '') + '"><div class="ufnh">' + (c.opp.rival ? '⚔️ RIVAL MATCH' : 'NEXT FIGHT') + ' · #' + c.opp.rank + '</div>' +
+        '<div class="ufopp"><canvas id="ufOppCv" width="150" height="170"></canvas><div><b class="ufon">' + esc(od.name) + '</b><div class="cnote">' + (c.opp.rival ? 'Your rival · ' : '') + od.title + '</div><div class="uftend">Style: <b>' + T[0] + '</b> (' + T[1] + ')</div>' +
+        statRows(od.stats) + '</div></div>' +
+        '<label class="clab">Pre-fight tactic</label><div class="tacgrid">' + Object.keys(U.TACTICS).map((k) => '<button class="chip tac' + (c.tactic === k ? ' sel' : '') + '" data-tac="' + k + '"><b>' + U.TACTICS[k].n + (c.pers === 'tactician' && k === best ? ' ⭐' : '') + '</b><small>' + U.TACTICS[k].d + '</small></button>').join('') + '</div>' +
+        '<div class="winch" id="ufWinCh">Win chance: <b>…</b></div>' +
+        '<div class="cnote center">Win: <b>+' + U.coinsFor(c, c.opp, true) + ' coins</b>, up to #' + winRank + ' · Lose: +5 coins, down to about #' + loseRank + '</div>' +
+        '<button class="bigbtn" id="ufFight"' + (c.train ? ' disabled' : '') + '>' + (c.train ? 'TRAINING…' : c.pending ? '▶ RESUME FIGHT' : 'FIGHT NOW!') + '</button>' +
+        '<button class="smallbtn wide camp" id="ufCampBtn">🏋 Training camp first</button></div>' +
+      '<div class="ufrival">🆚 Rival <b>' + esc(rv.name) + '</b> · #' + rv.rank + ' · you ' + rv.l + '–' + rv.w + ' · ' + (c.opp.rival ? 'this fight!' : 'next meeting in ' + nextRival + ' fight' + (nextRival > 1 ? 's' : '')) + '</div>' +
+      '<div class="hubfoot"><button class="smallbtn" data-ufnav="plan">🧠 Battle plan</button><button class="smallbtn" data-ufnav="board">🏆 Leaderboard</button><button class="smallbtn" data-info="1">ℹ️ Info</button></div>' +
+      '<button class="smallbtn wide" id="ufRetire">🏳 End career &amp; start a new one</button>';
+    el.querySelectorAll('[data-evo]').forEach((b) => { b.onclick = () => { c.evo.push(+b.dataset.evo); persist(); Au.fanfare(); ufKeep(() => renderUf()); }; });
+    el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { if (c.pts <= 0) return; c.stats[b.dataset.add]++; c.pts--; persist(); ufKeep(() => renderUf()); }; });
+    el.querySelectorAll('[data-tac]').forEach((b) => { b.onclick = () => { if (c.pending) return; c.tactic = c.tactic === b.dataset.tac ? null : b.dataset.tac; persist(); ufKeep(() => renderUf()); }; });
+    el.querySelectorAll('[data-ufnav]').forEach((b) => { b.onclick = () => openUf(b.dataset.ufnav); });
+    el.querySelectorAll('[data-info]').forEach((b) => { b.onclick = () => openStatsInfo(); });
+    $('ufFight').onclick = () => ufFight();
+    $('ufCampBtn').onclick = () => openUf('camp');
+    $('ufRetire').onclick = () => showMsg('End ' + esc(c.name) + '\'s career?', 'Best rank <b>#' + c.best + '</b>, <b>' + c.wins + '</b> wins, score <b>' + c.score + '</b> go on the leaderboard. You keep every coin earned.', 'End career', () => { ufArchive(); openUf('create'); }, 'Keep going');
+    if (c.train) ufTimer = setInterval(() => { const left = c.train ? c.train.end - Date.now() : 0; if (left <= 0) { renderUf(); return; } const e = $('ufCountS'); if (e) e.textContent = fmtLeft(left); }, 1000);
+    ufWin = null;
+    const def = U.buildDef(c, c.tactic, tend, now);
+    mcChance(def, od, (c.fights + 1) * 7919 + c.opp.rank * 104729, 200, (w) => { ufWin = w; const e = $('ufWinCh'); if (e) e.innerHTML = 'Win chance: ' + pctHtml(Math.min(0.99, Math.max(0.01, w))) + (def.uf.good ? ' <span class="good">✓ good counter</span>' : '') + '<small>200 simulated fights with your exact stats, plan, stance and tactic</small>'; });
+  }
+  function ufArchive() {
+    const c = save.uf; if (!c) return;
+    save.ufBoard.push({ name: c.name, style: c.style, title: U.evoTitle(c), best: c.best, wins: c.wins, losses: c.losses, score: c.score, defences: c.defences || 0, t: Date.now() });
+    save.ufBoard.sort((a, b) => b.score - a.score); save.ufBoard.length = Math.min(save.ufBoard.length, 20); save.uf = null; persist();
+  }
+  function ufBestUpdate(c) { const b = save.ufBest; b.rank = b.rank ? Math.min(b.rank, c.best) : c.best; b.wins = Math.max(b.wins, c.wins); b.score = Math.max(b.score, c.score); }
+  function ufCamp(el) {
+    const c = save.uf, now = Date.now(); $('ufHead').textContent = '🏋 Training camp';
+    if (c.train) {
+      const k = U.CAMP[c.train.kind], tot = c.train.end - c.train.start, done = Math.min(1, (now - c.train.start) / tot);
+      el.innerHTML = '<div class="campnow"><div class="campic">' + k.icon + '</div><b>' + k.n + (c.train.stat ? ' · ' + c.train.stat : '') + '</b><div class="campcount" id="ufCount">' + fmtLeft(c.train.end - now) + '</div><div class="sb big"><div id="ufBar" style="width:' + Math.round(done * 100) + '%"></div></div>' +
+        '<div class="cnote center">Keeps running while the app is closed. Come back when the timer hits zero.</div></div>' +
+        '<button class="bigbtn" data-ufnav="career">Back to career</button><button class="smallbtn wide" id="ufCancel">Cancel session (no refund)</button>';
+      ufTimer = setInterval(() => { const t = c.train; if (!t || Date.now() >= t.end) { renderUf(); return; } $('ufCount').textContent = fmtLeft(t.end - Date.now()); $('ufBar').style.width = Math.round(((Date.now() - t.start) / (t.end - t.start)) * 100) + '%'; }, 1000);
+      $('ufCancel').onclick = () => showMsg('Cancel training?', 'You won\'t get the coins back.', 'Cancel it', () => { c.train = null; persist(); renderUf(); }, 'Keep training');
+    } else {
+      el.innerHTML = '<div class="cnote center big">One session at a time. Real time, so it keeps going while the app is closed.</div>' +
+        Object.keys(U.CAMP).map((k) => { const s = U.CAMP[k]; return '<div class="campcard"><div class="campic">' + s.icon + '</div><div class="tx"><b>' + s.n + ' · ' + s.t + '</b><span>' + s.d + '</span>' +
+          (k === 'quick' ? '<div class="chiprow">' + C.STAT_KEYS.map((st) => '<button class="chip' + (ufQStat === st ? ' sel' : '') + '" data-qs="' + st + '"' + (U.CAPS[st] && c.stats[st] >= U.CAPS[st] ? ' disabled' : '') + '>' + st + '</button>').join('') + '</div>' : '') +
+          '</div><button class="bigbtn campgo" data-camp="' + k + '"' + (save.coins < s.cost ? ' disabled' : '') + '>' + (s.cost ? s.cost + ' 🪙' : 'Free') + '</button></div>'; }).join('') +
+        '<button class="smallbtn wide" data-ufnav="career">← Back to career</button>';
+      el.querySelectorAll('[data-qs]').forEach((b) => { b.onclick = () => { ufQStat = b.dataset.qs; ufKeep(() => renderUf()); }; });
+      el.querySelectorAll('[data-camp]').forEach((b) => { b.onclick = () => { const k = b.dataset.camp, s = U.CAMP[k]; if (c.train || save.coins < s.cost) return; if (s.cost) setCoins(save.coins - s.cost); U.startTrain(c, k, k === 'quick' ? ufQStat : null, Date.now()); persist(); Au.coins(10); renderUf(); }; });
+    }
+    el.querySelectorAll('[data-ufnav]').forEach((b) => { b.onclick = () => openUf(b.dataset.ufnav); });
+  }
+  function ufBoard(el) {
+    $('ufHead').textContent = '🏆 Leaderboard';
+    const rows = save.ufBoard.map((r) => Object.assign({ live: false }, r)); if (save.uf) rows.push({ name: save.uf.name, title: U.evoTitle(save.uf), best: save.uf.best, wins: save.uf.wins, losses: save.uf.losses, score: save.uf.score, live: true });
+    rows.sort((a, b) => b.score - a.score); const B = save.ufBest;
+    el.innerHTML = '<div class="ufbests"><div><b>#' + (B.rank || '–') + '</b><small>best rank</small></div><div><b>' + B.wins + '</b><small>most wins</small></div><div><b>' + B.score + '</b><small>top score</small></div></div>' +
+      (rows.length ? rows.map((r, i) => '<div class="lbrow' + (r.live ? ' me' : '') + '"><span class="lbn">' + (i + 1) + '</span><div class="tx"><b>' + esc(r.name) + (r.live ? ' <small>(current)</small>' : '') + '</b><small>' + r.title + ' · best #' + r.best + ' · ' + r.wins + 'W ' + r.losses + 'L</small></div><b class="lbs">' + r.score + '</b></div>').join('') : '<div class="cnote center">No careers yet.</div>') +
+      '<div class="cnote center">Score = 100 per win + 30 per rank place climbed + 250 per title defence + 150 per rival win.</div><button class="bigbtn" id="ufBoardBack">Back</button>';
+    $('ufBoardBack').onclick = () => openUf(save.uf ? 'career' : 'create');
+  }
+  function ufFight() {
+    const c = save.uf; if (!c || c.train) return;
+    if (!c.pending || c.pending.simV !== Sim.SIM_VERSION) { c.pending = { seed: freshSeed(), simV: Sim.SIM_VERSION, now: Date.now(), arena: rndOf(arenaPool()), tactic: c.tactic }; persist(); }
+    champWinTok++; clearInterval(ufTimer);
+    const od = U.oppDef(c.opp);
+    startFight({ uf: true, a: U.buildDef(c, c.pending.tactic, U.tendOf(od), c.pending.now), b: od, arena: c.pending.arena, seed: c.pending.seed });
+  }
+  function ufFinish() {
+    const c = save.uf, won = match.winner === 0, oppName = match.f[1].def.name, p = c.pending || {};
+    const res = U.applyResult(c, won, Math.random, p.now || Date.now()); c.pending = null; ufBestUpdate(c);
+    setCoins(save.coins + res.pay, won); if (won) Au.coins(res.pay); else setTimeout(() => Au.lose(), 300);
+    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time') + (r.flawless ? ' ★ Flawless' : '')).join('<br>') + (res.inj ? '<br>🤕 ' + esc(c.name) + ' picked up a knock: −2 ' + res.inj : '');
+    const mEl = $('resMoney');
+    $('resTitle').textContent = (won ? c.name : oppName) + ' wins!';
+    mEl.innerHTML = (won ? '+' + res.pay + ' coins!' : 'Lost · +' + res.pay + ' coins') + '<br><small>Rank #' + res.before + ' → #' + res.after + (won && c.pts ? ' · +2 stat points' : '') + '</small>';
+    mEl.className = 'res-money ' + (won ? 'win' : 'lose');
+    $('nextBtn').textContent = 'Back to career'; persist();
+    $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
+    window.__BB_last = { uf: true, winner: match.winner, pay: res.pay, before: res.before, after: res.after, coinsAfter: save.coins, roundLog: match.roundLog };
+    $('resultModal').classList.add('show');
+  }
+  function drawUfCanvases(time) {
+    const cv = $('ufCv'), src = ufView === 'create' ? ufDraft : save.uf;
+    if (cv && src) { const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); ufPose.a = Art.smoothPose(ufPose.a, Art.targetPose({ state: 'idle', side: 0, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, { look: C.lookOf(src) }, ufPose.a, cv.width / 2, cv.height - 12, cv.width / 290, 1, { shadowY: cv.height - 12, time }); }
+    const oc = $('ufOppCv');
+    if (oc && save.uf && save.uf.opp) { const od = R[save.uf.opp.idx], g = oc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, oc.width, oc.height); ufPose.b = Art.smoothPose(ufPose.b, Art.targetPose({ state: 'idle', side: 1, walked: 0 }, time, 0, null), 1 / 60); Art.drawFighter(g, od, ufPose.b, oc.width / 2, oc.height - 8, 0.58 / (od.look.height || 1), -1, { shadowY: oc.height - 8, time }); }
+  }
+  renderUfEntry();
+
   // ---------- boot ----------
   setCoins(save.coins); renderMute();
   newMatchup();
@@ -1059,9 +1252,10 @@
     const b = save.bet;
     if (b.simV !== Sim.SIM_VERSION) { save.bet = null; setCoins(save.coins + b.stake); showMsg('Bet refunded', 'Brawl Bets was updated mid-fight, so your ' + b.stake + '-coin bet has been refunded.', 'OK'); }
     else { const m = Sim.simulateMatch(b.a, b.b, b.seed), res = settle(b, Sim.recordOf(m)); showMsg('While you were away…', R[m.ids[m.winner]].name + ' won your last fight.<br>' + (res.won ? 'You collected <b>' + res.payout + ' coins</b>!' : 'Your ' + b.stake + ' coin bet was lost.'), 'OK'); }
-  } else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
-  else if (migrateNote) showMsg('Welcome to v0.5!', migrateNote, 'Nice!');
+  } else if (save.uf && save.uf.pending) showMsg('Fight interrupted!', 'Your Ultimate Fighter bout was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => ufFight());
+  else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
+  else if (migrateNote) showMsg('Welcome to v0.6!', migrateNote, 'Nice!');
   else checkBroke();
-  window.__BB = { get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
+  window.__BB = { get ufWin() { return ufWin; }, get ufView() { return ufView; }, openUf, renderUf, U, get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
   requestAnimationFrame((t) => { lastT = t; frame(t); });
 })();

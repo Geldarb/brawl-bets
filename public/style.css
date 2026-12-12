@@ -274,3 +274,36 @@ body.inroom #champBtn,body.inroom #champRetire,body.inroom #mpBtn,body.inroom .n
 .kitrow .tx{flex:1;min-width:0;display:flex;flex-direction:column;font-size:15px}.kitrow .tx span{font-size:13px;color:#e0d6ff;line-height:1.35}.kitrow small{color:#cdb8ff;font-weight:600}
 .rt{font-style:normal;font-size:10px;padding:1px 6px;border-radius:8px;vertical-align:2px}.rt.rC{background:#5d6577}.rt.rR{background:#2d7bff}.rt.rL{background:#e0a000;color:#2a1600}
 .discard{min-width:84px;height:46px;background:#c62828;border:3px solid #16121f;border-radius:12px;font-weight:900;color:#fff}.kitlock{font-size:12px;color:#9a88c8;white-space:nowrap}
+
+/* v0.6 Ultimate Fighter */
+.ufbtn{width:100%;margin-top:10px;min-height:60px;font-size:20px;font-weight:900;background:linear-gradient(#ff7a3a,#c62828);color:#fff;border:4px solid #16121f;border-radius:16px;box-shadow:0 4px 0 #0c0716;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.ufbtn small{font-size:12px;font-weight:700;color:#ffe0cc}
+body.inroom #ufBtn{display:none!important}
+.ufsl{background:#16121f;border-radius:12px;padding:6px 10px;margin-bottom:6px}
+.ufsll{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800}.ufsll b{font-size:18px;color:#ffd23d}
+.ufsl input[type=range]{width:100%;height:36px;accent-color:#ff7a3a}
+.ufrule{display:flex;align-items:center;gap:4px;margin-bottom:6px;font-size:13px;font-weight:800}
+.ufrule select{flex:1;min-width:0;height:44px;border-radius:10px;border:3px solid #16121f;background:#f7f4ea;color:#16121f;font-size:13px;font-weight:700;padding:0 4px}
+.ufrule .rdel{width:40px;height:44px;border-radius:10px;border:3px solid #16121f;background:#c62828;color:#fff;font-weight:900}.ufrule .rdel:disabled{opacity:.35}
+.ufhero{display:flex;gap:8px;align-items:center;background:linear-gradient(#3a2470,#24164a);border:3px solid #16121f;border-radius:16px;padding:6px}
+.ufhero canvas{width:120px;height:131px;flex:none}.ufhi{flex:1;min-width:0}
+.ufrank{font-size:44px;font-weight:900;color:#ffd23d;line-height:1;font-style:italic;text-shadow:0 3px 0 #16121f}.uftitle{font-size:15px;font-weight:900;color:#ff9a2a}
+.ufrec{font-size:14px;font-weight:700}.ufrec.small{font-size:12px;color:#cdb8ff;margin-top:2px}
+.ufst{border-radius:10px;padding:6px 10px;margin-top:6px;font-size:13px;font-weight:700}.ufst.fat{background:#5a4a12}.ufst.inj{background:#6a1a1a}.ufst.trn{background:#123a6a}
+.ufnext{background:linear-gradient(#2a1a50,#1a1036);border:3px solid #ff9a2a;border-radius:16px;padding:8px;margin-top:10px}.ufnext.rival{border-color:#ff3d6a;box-shadow:0 0 14px #ff3d6a88}
+.ufnh{text-align:center;font-weight:900;font-size:16px;color:#ffd23d;letter-spacing:1px}
+.ufopp{display:flex;gap:6px;align-items:flex-start}.ufopp canvas{width:96px;height:109px;flex:none}.ufopp>div{flex:1;min-width:0}.ufon{font-size:18px}.uftend{font-size:13px;margin:2px 0 4px}
+.ufopp .cstat{margin:1px 0}
+.tacgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.chip.tac{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:58px;padding:4px 8px}.chip.tac small{font-size:11px;font-weight:600;opacity:.85}
+.winch{text-align:center;font-size:17px;margin:8px 0 2px}.winch small{display:block;font-size:11px;color:#cdb8ff}.winch .good{font-size:13px}
+.smallbtn.camp{background:#2d6fe0;min-height:48px;font-size:16px;margin-top:6px}
+.ufrival{background:#3a1030;border:3px solid #ff3d6a;border-radius:12px;padding:8px 10px;margin-top:10px;font-size:14px}
+.campcard{display:flex;gap:8px;align-items:center;background:linear-gradient(#3a2470,#24164a);border:3px solid #16121f;border-radius:14px;padding:8px;margin-bottom:8px}
+.campcard .tx{flex:1;min-width:0;display:flex;flex-direction:column;font-size:15px}.campcard .tx span{font-size:13px;color:#e0d6ff}.campcard .chip{min-height:36px;padding:0 8px;font-size:12px}
+.campic{font-size:34px}.bigbtn.campgo{width:92px;min-height:56px;font-size:16px;margin:0;flex:none}
+.campnow{text-align:center;background:linear-gradient(#123a6a,#0c2448);border:3px solid #16121f;border-radius:16px;padding:14px;margin-bottom:10px}.campnow .campic{font-size:56px}
+.campcount{font-size:48px;font-weight:900;color:#ffd23d;font-variant-numeric:tabular-nums;margin:6px 0}
+.sb.big{height:18px;background:#16121f;border-radius:9px;overflow:hidden}.sb.big div{height:100%;background:linear-gradient(90deg,#3ec46d,#ffd23d)}
+.ufbests{display:flex;gap:6px;margin-bottom:10px}.ufbests div{flex:1;text-align:center;background:#16121f;border-radius:12px;padding:8px}.ufbests b{display:block;font-size:24px;color:#ffd23d}.ufbests small{font-size:12px;color:#cdb8ff}
+.lbrow{display:flex;align-items:center;gap:8px;background:#24164a;border-radius:12px;padding:8px;margin-bottom:6px}.lbrow.me{outline:3px solid #ffd23d}.lbrow .tx{flex:1;min-width:0;display:flex;flex-direction:column}.lbrow small{font-size:12px;color:#cdb8ff}
+.lbn{font-size:20px;font-weight:900;width:28px;text-align:center}.lbs{font-size:20px;color:#ffd23d}
