@@ -269,7 +269,7 @@
   }
   window.addEventListener('resize', () => { if (match) resize(); });
 
-  function startFight(b) {
+  function startFight(b) { mpPendSpeed = null;
     bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null; match = Sim.createMatch(b.a, b.b, b.seed); speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
     updateFF(); show('fightScreen'); resize();
     $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
@@ -283,7 +283,8 @@
   }
   function snap(m) { return m.f.map((f) => ({ x: f.x, y: f.y })); }
   function updateFF() { const b = $('ffBtn'); b.textContent = (bet && bet.mp && !isHost() ? 'Host: ' : '') + (speed === 1 ? '▶ ' : '▶▶ ') + speed + 'x'; b.className = 'ffbtn' + (speed > 1 ? ' x' + speed : ''); }
-  $('ffBtn').onclick = () => { const nx = speed === 1 ? 2 : speed === 2 ? 4 : 1; if (bet && bet.mp) { if (isHost()) mpSendSpeed(nx); return; } speed = nx; updateFF(); };
+  let mpPendSpeed = null; // host's last requested speed, so quick double taps step 1x -> 2x -> 4x before the server echoes back
+  $('ffBtn').onclick = () => { const cur = bet && bet.mp && mpPendSpeed ? mpPendSpeed : speed, nx = cur === 1 ? 2 : cur === 2 ? 4 : 1; if (bet && bet.mp) { if (isHost()) { mpPendSpeed = nx; mpSendSpeed(nx); } return; } speed = nx; updateFF(); };
   function announce(text, cls) { const a = $('announce'); a.innerHTML = '<span>' + text + '</span>'; a.className = 'announce ' + (cls || ''); void a.offsetWidth; a.classList.add('show'); }
   function flash(col) { const f = $('flash'); f.style.background = col; f.classList.remove('show'); void f.offsetWidth; f.classList.add('show'); }
   function feed(text) { const el = $('feed'); const d = document.createElement('div'); d.innerHTML = text; el.prepend(d); while (el.children.length > 4) el.lastChild.remove(); }
