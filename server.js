@@ -59,9 +59,21 @@ const rnd32 = () => crypto.randomBytes(4).readUInt32LE(0);
 function newCode() { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[crypto.randomInt(LETTERS.length)]; if (!rooms.has(c)) return c; } }
 const cleanNick = (n) => String(n || '').replace(/[^\w '\-.!]/g, '').trim().slice(0, 14) || 'Player';
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+// v0.7: fighter-vs-fighter builds are relayed as-is after a generic clamp (numbers 0..100, short strings, small arrays).
+// Every client then runs its own strict whitelist sanitiser before building the fight, so a tampered save can't break the sim.
+function clampSpec(v, depth) {
+  if (depth > 3) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v * 100) / 100)) : 0;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') return v.replace(/[^\w #'\-.!]/g, '').slice(0, 24);
+  if (Array.isArray(v)) return v.slice(0, 24).map((x) => clampSpec(x, depth + 1));
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).slice(0, 40).forEach((k) => { if (/^[a-zA-Z0-9_]{1,16}$/.test(k)) o[k] = clampSpec(v[k], depth + 1); }); return o; }
+  return null;
+}
+const EMOTES = 12, CHAT_MAX = 80;
 function view(room) {
-  return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight,
-    players: [...room.players.values()].map((p) => ({ pid: p.pid, nick: p.nick, connected: !!(p.ws && p.ws.open), bet: p.bet, result: p.result })) };
+  return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight, h2h: room.h2h, chat: room.chat,
+    players: [...room.players.values()].map((p) => ({ pid: p.pid, nick: p.nick, connected: !!(p.ws && p.ws.open), bet: p.bet, result: p.result, hasFighter: !!p.spec })) };
 }
 function broadcast(room) { const v = view(room), now = Date.now(); for (const p of room.players.values()) if (p.ws && p.ws.open) p.ws.send({ t: 'state', room: v, you: p.pid, now }); }
 function connected(room) { return [...room.players.values()].filter((p) => p.ws && p.ws.open); }
@@ -69,14 +81,16 @@ function maybeStart(room) {
   if (room.phase !== 'betting' || !room.matchup) return;
   const on = connected(room);
   if (!on.length || !on.every((p) => p.bet)) return;
+  let fvf = null;
+  if (room.matchup.fvf) { const f = on.filter((p) => p.spec).sort((x, y) => x.specAt - y.specAt).slice(0, 2); if (f.length < 2) return; fvf = f.map((p) => ({ pid: p.pid, nick: p.nick, spec: p.spec })); }
   // everyone has locked in: only NOW does the server roll a fresh random seed, so no result can be known or fixed in advance
-  room.phase = 'fighting'; room.fight = { id: room.round + '-' + rnd32().toString(36), seed: rnd32(), startAt: Date.now() + START_DELAY, speeds: [[0, 1]] };
+  room.phase = 'fighting'; room.fight = { id: room.round + '-' + rnd32().toString(36), seed: rnd32(), startAt: Date.now() + START_DELAY, speeds: [[0, 1]], fvf };
   broadcast(room);
 }
 function newRound(room, matchup) {
   room.round++; room.phase = 'betting'; room.fight = null;
   room.matchup = Object.assign(matchup, { oddsSeed: rnd32() });
-  for (const p of room.players.values()) { p.bet = null; p.result = null; }
+  for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
   broadcast(room);
 }
 function handle(ws, m, ctx) {
@@ -85,7 +99,7 @@ function handle(ws, m, ctx) {
   if (m.t === 'hello') {
     const pid = typeof m.pid === 'string' && /^[a-z0-9]{8,20}$/.test(m.pid) ? m.pid : null; if (!pid) return ws.send({ t: 'err', msg: 'Bad player id' });
     let room;
-    if (m.create) { room = { code: newCode(), host: pid, phase: 'lobby', round: 0, matchup: null, fight: null, players: new Map(), empty: 0 }; rooms.set(room.code, room); }
+    if (m.create) { room = { code: newCode(), host: pid, phase: 'lobby', round: 0, matchup: null, fight: null, players: new Map(), empty: 0, h2h: {}, chat: [] }; rooms.set(room.code, room); }
     else { room = rooms.get(String(m.code || '').toUpperCase()); if (!room) return ws.send({ t: 'err', code: 'noroom', msg: 'No room with code ' + String(m.code || '').toUpperCase().slice(0, 4) + '. Check the code or ask your friend for a new one.' }); }
     let p = room.players.get(pid);
     if (!p) { if (room.players.size >= MAX_PLAYERS) return ws.send({ t: 'err', msg: 'That room is full.' }); p = { pid, nick: cleanNick(m.nick), bet: null, result: null }; room.players.set(pid, p); }
@@ -97,17 +111,36 @@ function handle(ws, m, ctx) {
   }
   const room = ctx.room, p = ctx.p; if (!room || !p) return;
   const isHost = room.host === p.pid;
+  if (m.t === 'matchup' && isHost && room.phase !== 'fighting' && m.fvf) {
+    const arena = int(m.arena, 0, 31); if (arena === null) return;
+    return newRound(room, { fvf: true, arena });
+  }
+  if (m.t === 'fighter' && room.phase === 'betting' && room.matchup && room.matchup.fvf) {
+    if (!m.spec || typeof m.spec !== 'object' || JSON.stringify(m.spec).length > 4000) return;
+    p.spec = clampSpec(m.spec, 0); p.specAt = Date.now(); p.bet = { fighter: true };
+    broadcast(room); return maybeStart(room);
+  }
+  if (m.t === 'chat' || m.t === 'emote') {
+    const now = Date.now(); p.chatT = (p.chatT || []).filter((t) => now - t < 5000); if (p.chatT.length >= 5) return ws.send({ t: 'err', code: 'slow', msg: 'Easy, champ! Slow down a sec.' });
+    let line;
+    if (m.t === 'emote') { const e = int(m.e, 0, EMOTES - 1); if (e === null) return; line = { pid: p.pid, nick: p.nick, e }; }
+    else { const text = String(m.text || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX); if (!text) return; line = { pid: p.pid, nick: p.nick, text }; }
+    p.chatT.push(now); line.id = rnd32().toString(36); room.chat.push(line); if (room.chat.length > 20) room.chat.shift();
+    for (const q of room.players.values()) if (q.ws && q.ws.open) q.ws.send(Object.assign({ t: 'chat' }, line));
+    return;
+  }
   if (m.t === 'matchup' && isHost && room.phase !== 'fighting') {
-    const a = int(m.a, 0, 16), b = int(m.b, 0, 16), arena = int(m.arena, 0, 31);
+    const a = int(m.a, 0, 40), b = int(m.b, 0, 40), arena = int(m.arena, 0, 31);
     if (a === null || b === null || a === b || arena === null) return;
     return newRound(room, { a, b, arena });
   }
   if (m.t === 'bet' && room.phase === 'betting' && room.matchup) {
-    if (m.watch) p.bet = { watch: true };
+    if (m.watch) { p.bet = { watch: true }; p.spec = null; }
+    else if (room.matchup.fvf) return;
     else { const pick = int(m.pick, 0, 1), stake = int(m.stake, 1, 1e9); const odds = Number(m.odds); if (pick === null || stake === null || !(odds >= 1 && odds < 1000)) return; p.bet = { pick, stake, odds }; }
     broadcast(room); return maybeStart(room);
   }
-  if (m.t === 'unbet' && room.phase === 'betting') { p.bet = null; return broadcast(room); }
+  if (m.t === 'unbet' && room.phase === 'betting') { p.bet = null; p.spec = null; return broadcast(room); }
   if (m.t === 'speed' && isHost && room.phase === 'fighting' && room.fight) {
     const s = [1, 2, 4].includes(m.s) ? m.s : 1, at = Math.max(Date.now(), room.fight.startAt) - room.fight.startAt;
     const sp = room.fight.speeds; if (sp.length > 60) return;
@@ -116,6 +149,11 @@ function handle(ws, m, ctx) {
   }
   if (m.t === 'result' && room.fight && m.fightId === room.fight.id) {
     const winner = int(m.winner, 0, 1); p.result = { winner, won: !!m.won, payout: int(m.payout, 0, 1e12) || 0, coins: int(m.coins, 0, 1e12) };
+    if (room.fight.fvf && winner !== null && !room.fight.recorded) {
+      room.fight.recorded = true; const [A, B] = room.fight.fvf, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.fvf[winner].nick;
+      const r = room.h2h[key] || (room.h2h[key] = {}); r[w] = (r[w] || 0) + 1; room.fight.fvfWinner = winner;
+      if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
+    }
     if (room.phase === 'fighting') room.phase = 'done';
     return broadcast(room);
   }

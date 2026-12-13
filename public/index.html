@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.6">
+<link rel="stylesheet" href="style.css?v=0.7">
 </head>
 <body>
 <div id="app">
@@ -29,9 +29,12 @@
       <div class="rbtop"><span>Room <b id="roomCode">----</b></span><button id="roomShare" class="smallbtn">🔗 Share link</button><button id="roomLeave" class="smallbtn">Leave</button></div>
       <div class="rblink" id="roomLink"></div><div class="rbconn" id="roomConn"></div>
       <div id="roomPlayers"></div>
+      <div class="rbmode" id="rbMode"></div>
+      <div class="rbchat"><div id="chatLog" class="chatlog"></div><div class="chatrow"><input id="chatIn" maxlength="80" placeholder="Say something (80 max)" autocomplete="off"><button id="chatSend" class="smallbtn">Send</button></div></div>
     </div>
     <div class="panel-scroll">
       <div class="arena-line" id="arenaLine">Tonight at the Sunset Dojo Rooftop</div>
+      <div class="fvfpanel" id="fvfPanel"></div>
       <div class="cards">
         <button class="card" id="cardA" data-side="0"></button>
         <div class="vs">VS</div>
@@ -65,7 +68,7 @@
       </div>
       <div class="row-foot">
         <button id="rerollBtn" class="smallbtn">🔀 New matchup</button>
-        <span class="ver">v0.6</span>
+        <span class="ver">v0.7</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -91,7 +94,9 @@
       <div class="announce" id="announce"></div>
       <div class="spname left" id="spA"></div>
       <div class="spname right" id="spB"></div>
+      <div class="emotepop" id="emotePop"></div>
     </div>
+    <div class="emotebar" id="emoteBar"></div>
     <div class="fight-foot">
       <div class="slip" id="slip"></div>
       <button id="ffBtn" class="ffbtn">▶ 1x</button>
@@ -165,11 +170,11 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/audio.js?v=0.6"></script>
-<script src="js/sim.js?v=0.6"></script>
-<script src="js/art.js?v=0.6"></script>
-<script src="js/champ.js?v=0.6"></script>
-<script src="js/uf.js?v=0.6"></script>
-<script src="js/main.js?v=0.6"></script>
+<script src="js/audio.js?v=0.7"></script>
+<script src="js/sim.js?v=0.7"></script>
+<script src="js/art.js?v=0.7"></script>
+<script src="js/champ.js?v=0.7"></script>
+<script src="js/uf.js?v=0.7"></script>
+<script src="js/main.js?v=0.7"></script>
 </body>
 </html>

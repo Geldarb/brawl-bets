@@ -1,7 +1,7 @@
-/* Brawl Bets v0.5 - UI, betting, shop, coins and the fight renderer loop. */
+/* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.6';
+  const VERSION = '0.7';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -11,7 +11,7 @@
 
   // ---------- shop catalogue ----------
   const CAT = [];
-  for (let i = Sim.BASE_COUNT; i < Sim.BOSS_IDX; i++) CAT.push({ key: 'f:' + R[i].id, tab: 'fighters', name: R[i].name, desc: R[i].title + ' · ' + R[i].style, price: 300, fighter: i });
+  for (let i = Sim.BASE_COUNT; i < Sim.FREE_FROM; i++) CAT.push({ key: 'f:' + R[i].id, tab: 'fighters', name: R[i].name, desc: R[i].title + ' · ' + R[i].style, price: 300, fighter: i });
   CAT.push({ key: 'boss', tab: 'fighters', name: '??? Secret Boss', ownedName: R[Sim.BOSS_IDX].name, desc: 'Rare, strong and flashy. Crashes about 1 in 10 matches once unlocked.', price: 2000, fighter: Sim.BOSS_IDX });
   Art.ARENAS.forEach((a, i) => { if (a.price) CAT.push({ key: 'a:' + a.id, tab: 'arenas', name: a.name, desc: 'Joins the random arena pool', price: a.price, arena: i }); });
   [['flex', 'Flex victory pose'], ['bow', 'Bow victory pose'], ['hooray', 'Jump-for-joy victory pose']].forEach(([k, n]) => CAT.push({ key: 'p:' + k, tab: 'style', name: n, desc: 'Winners strike this pose', price: 100, pose: k }));
@@ -41,6 +41,14 @@
   }
   const save = loadSave();
   const owns = (k) => save.owned.indexOf(k) >= 0;
+  if (!save.rosterN) { // v0.7: eight fighters were inserted before the boss, so old boss index 16 moves to BOSS_IDX
+    const mv = (i) => (i === 16 ? Sim.BOSS_IDX : i);
+    (save.history || []).forEach((h) => { h.a = mv(h.a); h.b = mv(h.b); });
+    if (save.h2h) { const n = {}; Object.keys(save.h2h).forEach((k) => { const [x, y] = k.split('-').map(Number), a = mv(x), b = mv(y), v = save.h2h[k]; n[Math.min(a, b) + '-' + Math.max(a, b)] = a <= b ? v : [v[1], v[0]]; }); save.h2h = n; }
+    if (save.champ && save.champ.opp && save.champ.opp.idx === 16) save.champ.opp.idx = Sim.BOSS_IDX;
+    if (save.champ && save.champ.paths) save.champ.paths.forEach((p) => { if (p.opp && p.opp.idx === 16) p.opp.idx = Sim.BOSS_IDX; });
+    save.rosterN = R.length; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
+  }
   function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
   function setCoins(v, bump) {
     save.coins = Math.max(0, Math.round(v)); save.peak = Math.max(save.peak || 0, save.coins); persist();
@@ -85,7 +93,7 @@
   // ---------- betting screen ----------
   let mu = null, oddsToken = 0;
   const STATS = [['power', 'Power', '#ff5a5a'], ['speed', 'Speed', '#3dfcff'], ['defence', 'Defence', '#7dff9a'], ['hp', 'HP', '#ffd23d'], ['special', 'Special', '#c98bff']];
-  function pool() { const p = []; for (let i = 0; i < Sim.BASE_COUNT; i++) p.push(i); for (let i = Sim.BASE_COUNT; i < Sim.BOSS_IDX; i++) if (owns('f:' + R[i].id)) p.push(i); return p; }
+  function pool() { const p = []; for (let i = 0; i < Sim.BOSS_IDX; i++) if (Sim.isFree(i) || owns('f:' + R[i].id)) p.push(i); return p; }
   function arenaPool() { const p = [0, 1]; Art.ARENAS.forEach((a, i) => { if (a.price && owns('a:' + a.id)) p.push(i); }); return p; }
   function newMatchup() {
     const p = pool(); let a = p[Math.floor(Math.random() * p.length)], b;
@@ -108,6 +116,7 @@
     el.onclick = () => { if (!mu || !mu.odds) return; mu.pick = side; renderBet(); };
   }
   function computeOdds() {
+    if (mu && mu.fvf) return;
     const tok = ++oddsToken, m = mu, recs = [], t0 = performance.now(), orng = m.oddsSeed ? Sim.makeRng(m.oddsSeed) : null;
     function chunk() {
       if (tok !== oddsToken) return;
@@ -127,6 +136,7 @@
   function renderBet() {
     renderChampEntry();
     if (!mu) return;
+    if (mu.fvf) { renderFvf(); return; }
     const ready = !!mu.odds;
     [$('cardA'), $('cardB')].forEach((el, i) => { el.classList.toggle('picked', mu.pick === i); el.querySelector('.oddsVal').textContent = ready ? mu.odds.odds[i].toFixed(2) : '…'; });
     $('pickHint').textContent = !ready ? 'The bookies are crunching ' + MC_SIMS + ' practice fights…' : mu.pick < 0 ? 'Tap a fighter to back them' : 'Backing ' + R[mu.pick === 0 ? mu.a : mu.b].name;
@@ -215,7 +225,7 @@
         const th = secret ? (() => { const d = document.createElement('div'); d.className = 'secret'; d.textContent = '?'; return d; })() : thumb(it.fighter);
         row(th, o && it.ownedName ? it.ownedName : it.name, o ? 'Unlocked · in the random pool' : it.desc, [o ? btn('Owned', 'owned', () => {}, true) : buyBtn(it.key, it.price)]);
       }
-      const unlocked = []; for (let i = 0; i < R.length; i++) if (i < Sim.BASE_COUNT || owns(i === Sim.BOSS_IDX ? 'boss' : 'f:' + R[i].id)) unlocked.push(i);
+      const unlocked = []; for (let i = 0; i < R.length; i++) if (Sim.isFree(i) || owns(i === Sim.BOSS_IDX ? 'boss' : 'f:' + R[i].id)) unlocked.push(i);
       const h = document.createElement('div'); h.className = 'shophead'; h.textContent = 'Alternate outfits (75 each)'; list.appendChild(h);
       for (const i of unlocked) {
         const k = 'o:' + R[i].id, alt = !!save.sel.outfit[R[i].id];
@@ -270,10 +280,11 @@
   window.addEventListener('resize', () => { if (match) resize(); });
 
   function startFight(b) { mpPendSpeed = null;
-    bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null; match = Sim.createMatch(b.a, b.b, b.seed); speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
+    bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null; match = Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed); speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
     updateFF(); show('fightScreen'); resize();
     $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
     ['A', 'B'].forEach((L, i) => { const mg = !!match.f[i].def.magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
+    if (b.fvf) { $('slip').innerHTML = '🥊 <b>Fighter vs Fighter</b> · room ' + b.mp + '<br>' + esc(b.fvf[0].nick) + ' vs ' + esc(b.fvf[1].nick) + ' · bragging rights'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.mp) { $('slip').innerHTML = '👥 <b>Room ' + b.mp + '</b><br>' + (b.watch ? 'Just watching' : b.stake + ' on ' + R[b.pick === 0 ? b.a : b.b].name.split(' ')[0] + ' @ ' + b.odds.toFixed(2) + ' → ' + Math.round(b.stake * b.odds)); $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.uf) { $('slip').innerHTML = '🥊 <b>Ultimate Fighter</b> · #' + save.uf.rank + ' vs #' + save.uf.opp.rank + (save.uf.opp.rival ? ' (rival!)' : '') + '<br>Win: +' + U.coinsFor(save.uf, save.uf.opp, true) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.champ) { $('slip').innerHTML = '👑 <b>Champion run</b> · fight ' + (save.champ.wins + 1) + '<br>Win: +' + C.coinsFor(save.champ.wins) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
@@ -316,7 +327,7 @@
         feed('Round ' + e.round + ': <b>' + wn + '</b> ' + (e.type === 'ko' ? 'by K.O.' : 'on time'));
         const tt = match.f[e.winner].def.taunts; if (tt) bubbles.push({ side: e.winner, text: tt[Math.floor(Math.random() * tt.length)], life: 2.2 }); else if (save.sel.taunt) bubbles.push({ side: e.winner, text: save.sel.taunt, life: 2.2 });
       }
-      else if (e.type === 'special') { if (match.f[e.who].move && match.f[e.who].move.sig) { Au.ult(); flash(match.f[e.who].def.sp.colour + '88'); shake = { t: 0.3, amp: 5 }; } spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
+      else if (e.type === 'special') { if (match.f[e.who].move && match.f[e.who].move.sig) { Au.ult(); flash((match.f[e.who].move.colour || match.f[e.who].def.sp.colour) + '88'); shake = { t: 0.3, amp: 5 }; } spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
       else if (e.type === 'hit') hitFx(e);
       else if (e.type === 'proj') Snd.shot();
       else if (e.type === 'dodge') { Au.dodge(); fx.push({ k: 'pow', x: e.x, y: 150, life: 0.6, max: 0.6, text: 'MISS!' }); }
@@ -357,6 +368,26 @@
     updateHud();
   }
 
+  // v0.7: one distinct look per Legendary perk. Time-driven only (no randomness), so nothing flickers between frames.
+  function drawLegend(f, sx, sy, gy, s, t, back) {
+    const pk = f.pk, cy = sy - 105 * s, T = Math.PI * 2; if (f.alpha === 0) return;
+    ctx.save();
+    if (back) {
+      if (pk.colossus) { for (let k = 0; k < 2; k++) { const ph = (t * 0.6 + k * 0.5) % 1; ctx.globalAlpha = 0.55 * (1 - ph); ctx.strokeStyle = '#a58b62'; ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.ellipse(sx, gy, (50 + ph * 70) * s, (9 + ph * 12) * s, 0, 0, T); ctx.stroke(); }
+        ctx.globalAlpha = 0.35; ctx.fillStyle = '#3b2a17'; ctx.beginPath(); ctx.ellipse(sx, gy + 2, 72 * s, 13 * s, 0, 0, T); ctx.fill(); }
+      if (pk.phoenix) { for (let k = 0; k < 7; k++) { const ph = (t * 1.3 + k / 7) % 1, x = sx + Math.sin(k * 2.3 + t * 2) * 34 * s, y = sy - ph * 190 * s; ctx.globalAlpha = 0.7 * (1 - ph); ctx.fillStyle = ph < 0.4 ? '#ffe14d' : '#ff6a1a'; ctx.beginPath(); ctx.moveTo(x, y - 22 * s * (1 - ph)); ctx.quadraticCurveTo(x + 11 * s, y, x, y + 10 * s); ctx.quadraticCurveTo(x - 11 * s, y, x, y - 22 * s * (1 - ph)); ctx.fill(); }
+        const g = ctx.createRadialGradient(sx, cy, 8, sx, cy, 120 * s); g.addColorStop(0, 'rgba(255,120,30,0.35)'); g.addColorStop(1, 'rgba(255,60,0,0)'); ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 6); ctx.fillStyle = g; ctx.fillRect(sx - 130 * s, cy - 130 * s, 260 * s, 260 * s); }
+    } else {
+      if (pk.doubleSpecial) { for (let k = 0; k < 2; k++) { const a = t * 3 + k * Math.PI, x = sx + Math.cos(a) * 58 * s, y = cy - 20 * s + Math.sin(a) * 16 * s; const g = ctx.createRadialGradient(x, y, 1, x, y, 14 * s); g.addColorStop(0, '#fff'); g.addColorStop(0.4, k ? '#ff4fd8' : '#4fd8ff'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.95; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14 * s, 0, T); ctx.fill(); } }
+      if (pk.chain) { const st = Math.floor(t * 8); ctx.strokeStyle = '#bfe9ff'; ctx.shadowColor = '#4fc3ff'; ctx.shadowBlur = 10; ctx.lineWidth = 2.2 * s; ctx.globalAlpha = 0.85;
+        for (let k = 0; k < 2; k++) { const a0 = st * 1.7 + k * 3.1; let x = sx + Math.cos(a0) * 40 * s, y = cy + Math.sin(a0) * 70 * s; ctx.beginPath(); ctx.moveTo(x, y); for (let j = 1; j <= 4; j++) { x += Math.sin(st * 3.3 + j * 5 + k) * 16 * s; y += 13 * s * (k ? 1 : -1); ctx.lineTo(x, y); } ctx.stroke(); } }
+      if (pk.glassCannon) { ctx.strokeStyle = '#d6f6ff'; ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 8; ctx.lineWidth = 1.6 * s; ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 5);
+        [[-18, -40, -8, -70, -20, -95], [14, -60, 24, -85, 10, -110], [-4, -120, 8, -140, -6, -160]].forEach((c) => { ctx.beginPath(); ctx.moveTo(sx + c[0] * s, sy + c[1] * s); ctx.lineTo(sx + c[2] * s, sy + c[3] * s); ctx.lineTo(sx + c[4] * s, sy + c[5] * s); ctx.stroke(); }); }
+      if (pk.revive) { const used = f.revUsed, y = sy - 205 * s; ctx.globalAlpha = used ? 0.95 : 0.6; ctx.strokeStyle = used ? '#fff3a0' : '#ffd84a'; ctx.shadowColor = '#ffe680'; ctx.shadowBlur = used ? 16 : 8; ctx.lineWidth = 3.5 * s; ctx.beginPath(); ctx.ellipse(sx, y + Math.sin(t * 3) * 3 * s, 24 * s, 7 * s, 0, 0, T); ctx.stroke();
+        if (used) { ctx.fillStyle = 'rgba(255,248,210,0.45)'; for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx + d * 12 * s, cy - 30 * s); ctx.quadraticCurveTo(sx + d * (70 + Math.sin(t * 4) * 8) * s, cy - 90 * s, sx + d * 85 * s, cy - 20 * s); ctx.quadraticCurveTo(sx + d * 50 * s, cy - 20 * s, sx + d * 12 * s, cy); ctx.fill(); } } }
+    }
+    ctx.restore();
+  }
   function render(dt, alpha, time) {
     const W = cssW, Hh = cssH;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -391,9 +422,11 @@
       disp[i] = Art.smoothPose(disp[i], tgt, dt * Math.min(speed, 3));
       const [sx, sy] = toS(pos[i].x, pos[i].y);
       if (d.look.aura) { const g = ctx.createRadialGradient(sx, sy - 100 * scale, 10, sx, sy - 100 * scale, 130 * scale); g.addColorStop(0, d.look.aura + '88'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(time * 3); ctx.beginPath(); ctx.arc(sx, sy - 100 * scale, 130 * scale, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+      if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, true);
       Art.drawFighter(ctx, d, disp[i], sx, sy, scale, f.face, { alpha: f.alpha, shadowY: groundY, time });
+      if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, false);
       drawSpecialFx(f, pos[i], pos[1 - i], toS, scale, time);
-      if (f.state === 'attack' && f.move && f.move.sig && Math.random() < Math.min(1, dt * 60 * 0.8)) sigParticles(f.move, pos[i].x, f.def.sp.colour);
+      if (f.state === 'attack' && f.move && f.move.sig && Math.random() < Math.min(1, dt * 60 * 0.8)) sigParticles(f.move, pos[i].x, f.move.colour || f.def.sp.colour);
     }
     for (const p of match.projectiles) drawProj(p, toS, scale, time);
     drawFx(dt * speed, toS, scale);
@@ -557,7 +590,10 @@
       row('🥊', 'Ultimate Fighter: brain', '#ff9a2a', 'Your sliders and battle plan really drive the fight AI.', ['<b>Aggressive slider</b>: aggression 0.25 (all the way defensive) to 1.05 (all the way aggressive). Roster fighters sit between 0.5 and 0.75', '<b>Close ↔ Far</b>: far fighters back off and wait; ranged styles past 62% fight at range, below 38% they rush in', '<b>Safe ↔ Risky</b>: up to ±8% block chance, risky throws up to 40% more heavies and jump-ins', '<b>Battle plan</b>: rules are checked at every decision. Defensive −0.4 aggression +15% block; Aggressive +0.4; Rush in / Keep away override the Far slider']) +
       row('🐯', 'Stances', '#ff9a2a', 'Speed, guard and damage trade-offs.', Object.values(window.BBUF.STANCES).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.d)) +
       row('🧠', 'Personality & tactics', '#ff9a2a', 'Small quirks, never a fixed result.', Object.values(window.BBUF.PERS).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.quirk).concat(['<b>Pre-fight tactic</b>: the right counter to the foe\'s style gives +3.5% damage and −3% damage taken (+60% for a Tactician). The win chance updates to show it'])) +
-      row('🏋', 'Career, camp & wear', '#ff9a2a', 'Real-time training, gentle injuries.', ['Win: +2 stat points, coins, climb the rankings. Lose: +5 coins, drop 3–5 places. The career never ends', 'Quick session 30 s, 30 coins: +1 stat. Rest day 2 min, free: clears fatigue and injury. 8-hour camp, 150 coins: +4 points and a full heal', 'Fatigue: +1 per fight (max 3), each level −1 Speed and −1 Power, fades 1 level per 30 min', 'Injury: 8% after a loss, 3% after a win, −2 to one stat until you rest', 'Caps keep the fight engine stable: Speed ' + window.BBUF.CAPS.speed + ', Defence ' + window.BBUF.CAPS.defence + ', Special ' + window.BBUF.CAPS.special + '. Power and HP grow forever', 'Style evolution at ' + window.BBUF.EVO_AT.join(' and ') + ' wins: pick one of two advanced versions']);
+      row('🏋', 'Career, camp & wear', '#ff9a2a', 'Real-time training, gentle injuries.', ['Win: +2 stat points, coins, climb the rankings. Lose: +5 coins, drop 3–5 places. The career never ends', 'Quick session 30 s, 30 coins: +1 stat. Rest day 2 min, free: clears fatigue and injury. 8-hour camp, 150 coins: +4 points and a full heal', 'Fatigue: +1 per fight (max 3), each level −1 Speed and −1 Power, fades 1 level per 30 min', 'Injury: 8% after a loss, 3% after a win, −2 to one stat until you rest', 'Caps keep the fight engine stable: Speed ' + window.BBUF.CAPS.speed + ', Defence ' + window.BBUF.CAPS.defence + ', Special ' + window.BBUF.CAPS.special + '. Power and HP grow forever', 'Style evolution at ' + window.BBUF.EVO_AT.join(' and ') + ' wins: pick one of two advanced versions']) +
+      row('🏟', 'Gym upgrades', '#ff9a2a', 'One-off coin upgrades for the training camp. Kept for every fighter you make.', window.BBUF.GYM.map((g, i) => '<b>' + g.icon + ' ' + g.n + '</b>' + (g.price ? ' (' + g.price + ' coins)' : ' (free)') + ': quick session ' + g.quickMs / 1000 + ' s for +' + g.quickGain + ', big camp ' + g.afkMs / 3600e3 + ' h for +' + g.afkPts + ' points')) +
+      row('🗡', 'Champion weapons', '#ffc21a', 'Pick one at the start of a run, win more as drops.', ['Each weapon adds stats, changes your look and brings its own special move (used on a cooldown, on top of your super)', 'Drops: 30% after a win, 50% on Tough paths (Rare or better), guaranteed on a boss (Rare or better). Otherwise Common 70% · Rare 25% · Legendary 5%', 'Weapon specials hit at ' + Math.round(45) + '% (Common), 60% (Rare) or 75% (Legendary) of a signature move\'s power', 'Carrying a weapon makes opponents a touch tougher (+6% to +10%) so fights stay close. Bag holds 4'].concat(C.WEAPONS.map((w) => '<b>' + w.name + '</b> <em class="rt r' + w.r + '">' + C.RARITY[w.r][0] + '</em>: ' + C.weaponStatText(w) + ' · ' + w.sp.name))) +
+      row('👥', 'Fighter vs Fighter', '#3d8bff', 'Room mode, bragging rights only. No coins change hands.', ['Bring your Ultimate Fighter or Champion. The server rolls one seed only once both are in, and both phones run the same fight', 'Builds are checked on arrival: unknown parts are swapped for defaults and stats are clamped to the mode caps. Fatigue, injuries and tactics are left out', 'Head-to-head record is kept per room and per opponent nickname']);
   }
   function openStatsInfo() { $('infoBody').innerHTML = statsInfoHtml(); $('infoModal').classList.add('show'); $('infoBody').scrollTop = 0; }
   $('infoClose').onclick = () => $('infoModal').classList.remove('show');
@@ -609,6 +645,7 @@
   }
   function renderCreate(el) {
     const d = draft, left = ptsLeft(d), L = d.look, sd = C.STYLES.find((s) => s.k === d.style);
+    if (!d.weapon || !C.WEAPON[d.weapon]) d.weapon = rndOf(C.starterWeapons()).id;
     $('champHead').textContent = 'Create a champion';
     el.innerHTML = '<div class="cprev"><canvas id="champCv" width="300" height="300"></canvas></div>' +
       '<button class="smallbtn wide lgbtn" data-nav="legacy">⭐ Legacy unlocks · ' + save.legacy.pts + ' pts</button>' +
@@ -623,7 +660,8 @@
       '<label class="clab">Bottoms</label>' + chips('bottom', C.LOOK.bottom, L.bottom) +
       '<label class="clab">Main colour</label>' + swatches('main', C.COLOURS, L.main) +
       '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map((o) => '<button class="chip' + (L.acc[o[0]] ? ' sel' : '') + '" data-g="acc" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>' +
-      '<label class="clab">Weapon</label>' + chips('weapon', C.LOOK.weapon, L.weapon) +
+      '<label class="clab">Starting weapon</label><div class="chiprow">' + C.starterWeapons().map((w) => '<button class="chip' + (d.weapon === w.id ? ' sel' : '') + '" data-wpn="' + w.id + '">' + w.name + '</button>').join('') + '</div>' +
+      (function () { const W = C.WEAPON[d.weapon]; return '<div class="cnote">' + C.weaponStatText(W) + ' · special: <b>' + W.sp.name + '</b>. Win fights for Rare and Legendary drops.</div>'; })() +
       '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
       '<label class="clab">Stats <button class="infobtn" data-info="1">ℹ️ Stats info</button><span class="ptsleft' + (left ? '' : ' done') + '">' + left + ' points left</span></label>' +
       statRows(d.stats, (k) => left > 0, (k) => d.stats[k] > 3) +
@@ -631,6 +669,7 @@
       (save.hall.length ? '<button class="smallbtn wide" data-nav="hall">🏛 Hall of Champions</button>' : '');
     $('cName').oninput = (e) => { d.name = e.target.value.replace(/[^A-Za-z0-9 '\-.]/g, '').slice(0, 14); if (e.target.value !== d.name) e.target.value = d.name; $('cStart').disabled = !!ptsLeft(d) || !d.name.trim(); };
     el.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = b.dataset.g, k = b.dataset.k; if (g === 'style' || g === 'behave') d[g] = k; else if (g === 'acc') L.acc[k] = !L.acc[k]; else L[g] = k; keepScroll(() => renderCreate(el)); }; });
+    el.querySelectorAll('[data-wpn]').forEach((b) => { b.onclick = () => { d.weapon = b.dataset.wpn; keepScroll(() => renderCreate(el)); }; });
     el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.add]++; keepScroll(() => renderCreate(el)); }; });
     el.querySelectorAll('[data-sub]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.sub]--; keepScroll(() => renderCreate(el)); }; });
     $('cStart').onclick = () => startRun();
@@ -641,7 +680,7 @@
   function startRun() {
     const d = draft; if (ptsLeft(d) || !d.name.trim()) return;
     const c = { name: d.name.trim(), style: d.style, behave: d.behave, look: JSON.parse(JSON.stringify(d.look)), stats: Object.assign({}, d.stats), perks: [], moves: [], wins: 0, pts: 0, perkOffer: null, moveOffer: null, earned: 0, started: Date.now(),
-      rerolls: C.rerollsOf(LG()), paths: null, event: null, coinMul: 1, tier: 'normal' };
+      rerolls: C.rerollsOf(LG()), paths: null, event: null, coinMul: 1, tier: 'normal', weapon: C.WEAPON[d.weapon] ? d.weapon : 'oak_staff', bag: [], weaponOffer: null };
     c.opp = C.nextOpponent(c, Math.random); c.arena = rndOf(arenaPool());
     if (LG().startPerk) c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ noLegend: true }));
     save.champ = c; draft = null; persist(); openChamp('hub');
@@ -712,11 +751,14 @@
     if (c.pts > 0 && C.STAT_KEYS.every((k) => c.stats[k] >= C.CAPS[k])) { c.pts = 0; persist(); }
     if (!c.opp && !c.paths && !c.event) { c.paths = C.genPaths(c, Math.random, true); persist(); }
     if (c.wins >= 10 && !c.sig && !c.sigOffer) { c.sigOffer = true; persist(); } // also migrates older runs past 10 wins
-    const def = C.buildDef(c), upg = c.pts > 0 || c.perkOffer || c.moveOffer || c.sigOffer;
+    if (!Array.isArray(c.bag)) { c.bag = []; if (!C.WEAPON[c.weapon]) c.weapon = null; persist(); } // v0.7: older runs start with no weapon
+    const def = C.buildDef(c), upg = c.pts > 0 || c.perkOffer || c.moveOffer || c.sigOffer || c.weaponOffer;
     let h = '<div class="hubtop"><div class="cprev sm"><canvas id="champCv" width="220" height="220"></canvas></div><div class="hubinfo"><div class="streak">🔥 ' + c.wins + '<small> win streak</small></div><div class="cnote">Best ever: <b>' + Math.max(save.bestStreak || 0, c.wins) + '</b> · Earned: <b>' + (c.earned || 0) + '</b> coins</div><div class="cnote">' + def.title + ' · ' + C.BEHAVES.find((b) => b.k === c.behave).n + '</div></div></div>';
     h += '<button class="smallbtn wide kitbtn top" data-nav="kit">🎒 My perks &amp; moves (' + (c.perks.length + c.moves.length + 3) + ')</button>';
     h += '<button class="retirebtn" id="cRetire">🏳 Retire Champion <small>bank ' + C.lpFor(c.wins, true) + ' Legacy pts</small></button>';
-    if (upg) h += upgradesHtml(c);
+    if (c.weaponOffer && C.WEAPON[c.weaponOffer]) { const W = C.WEAPON[c.weaponOffer]; h += '<div class="upg wdrop r' + W.r + '"><div class="upgtitle">🗡 WEAPON DROP!</div><div class="kitrow r' + W.r + '"><div class="tx"><b>' + W.name + ' <em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em></b><span>' + C.weaponStatText(W) + ' · special: <b>' + W.sp.name + '</b>. ' + moveExplain(C.weaponMove(W), 'extra') + '</span></div></div>' +
+      '<div class="chiprow"><button class="chip sel" data-wdrop="equip">Equip it</button><button class="chip" data-wdrop="bag"' + (c.bag.length >= 4 ? ' disabled' : '') + '>Keep in bag (' + c.bag.length + '/4)</button><button class="chip" data-wdrop="drop">Discard</button></div></div>'; }
+    else if (upg) h += upgradesHtml(c);
     if (!upg && c.event) h += eventHtml(c);
     else if (!upg && c.paths) h += pathsHtml(c);
     else if (!upg) {
@@ -730,10 +772,12 @@
     h += '<label class="clab">Your stats <button class="infobtn" data-info="1">ℹ️ Stats info</button></label>' + statRows(c.stats);
     h += '<label class="clab">Perks (' + c.perks.length + ')</label><div class="taglist">' + (c.perks.length ? c.perks.map(perkTag).join('') : '<i>None yet. Win a fight to pick one.</i>') + '</div>';
     h += '<label class="clab">Moves</label><div class="taglist">' + ['light', 'heavy', 'sp'].map((k) => '<span class="own' + (k === 'sp' && c.sig ? ' sig' : '') + '">' + (k === 'sp' && c.sig ? '🌟 ' : '') + def[k].name + '</span>').join('') + c.moves.map((m) => '<span class="learnt">' + C.moveInfo(m).name + '</span>').join('') + '</div><div class="cnote">New move every 3 wins.</div>';
+    h += '<label class="clab">Weapon</label><div class="taglist">' + (c.weapon ? '<span class="own">🗡 ' + C.WEAPON[c.weapon].name + ' · ' + C.WEAPON[c.weapon].sp.name + '</span>' : '<i>None. Win fights for drops.</i>') + (c.bag.length ? '<span class="learnt">🎒 ' + c.bag.length + ' in bag</span>' : '') + '</div>';
     h += '<button class="smallbtn wide kitbtn" data-nav="kit">🎒 My perks &amp; moves</button>';
     h += '<div class="hubfoot"><button class="smallbtn" data-nav="hall">🏛 Hall</button><button class="smallbtn" data-nav="legacy">⭐ Legacy</button></div>';
     el.innerHTML = h;
     const re = () => { persist(); keepScroll(() => renderHub(el)); };
+    el.querySelectorAll('[data-wdrop]').forEach((b) => { b.onclick = () => { const w = c.weaponOffer, a = b.dataset.wdrop; if (!w) return; if (a === 'equip') { if (c.weapon) { if (c.bag.length < 4) c.bag.push(c.weapon); } c.weapon = w; } else if (a === 'bag' && c.bag.length < 4) c.bag.push(w); c.weaponOffer = null; re(); }; });
     el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { if (c.pts <= 0) return; c.stats[b.dataset.add]++; c.pts--; re(); }; });
     el.querySelectorAll('[data-perk]').forEach((b) => { b.onclick = () => { c.perks.push(b.dataset.perk); c.perkOffer = null; re(); }; });
     el.querySelectorAll('[data-move]').forEach((b) => { b.onclick = () => { c.moves.push(b.dataset.move); c.moveOffer = null; re(); }; });
@@ -795,6 +839,8 @@
     $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time') + (r.flawless ? ' ★ Flawless' : '')).join('<br>');
     const mEl = $('resMoney');
     if (won) {
+      if (!Array.isArray(c.bag)) c.bag = [];
+      c.weaponOffer = C.weaponDrop(c, Math.random, { boss: !!(c.opp && c.opp.boss), tough: c.tier === 'tough' });
       const pay = Math.round(C.coinsFor(c.wins) * (c.coinMul || 1)); c.wins++; c.earned = (c.earned || 0) + pay; c.pts += 3;
       c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ rare: !!c.rareNext })); c.rareOffer = !!c.rareNext; if (!c.perkOffer.length) c.perkOffer = null;
       c.rareNext = false; c.hidden = false; c.twist = null; c.coinMul = 1;
@@ -826,12 +872,19 @@
   }
   function renderKit(el) {
     const c = save.champ, def = C.buildDef(c); $('champHead').textContent = '🎒 ' + c.name + '\'s kit';
+    if (!Array.isArray(c.bag)) c.bag = [];
+    const wRow = (w, eq) => { const W = C.WEAPON[w]; return '<div class="kitrow r' + W.r + '"><div class="tx"><b>🗡 ' + W.name + ' <em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em>' + (eq ? ' <small>equipped</small>' : '') + '</b><span>' + C.weaponStatText(W) + ' · <b>' + W.sp.name + '</b>: ' + moveExplain(C.weaponMove(W), 'extra') + '</span></div><div class="kbtns">' +
+      (eq ? '<button class="discard" data-wuneq="1"' + (c.bag.length >= 4 ? ' disabled' : '') + '>To bag</button>' : '<button class="discard eq" data-weq="' + w + '">Equip</button>') + '<button class="discard" data-wdis="' + w + '">Discard</button></div></div>'; };
     const starter = (k, label) => '<div class="kitrow lock"><div class="tx"><b>' + (k === 'sp' && c.sig ? '🌟 ' : '') + def[k].name + ' <small>' + label + '</small></b><span>' + moveExplain(def[k], k === 'sp' && c.sig ? 'sig' : k) + '</span></div><span class="kitlock">🔒 Starter</span></div>';
     el.innerHTML = '<div class="cnote center big">Everything your champion carries. Starter moves are locked so you always have a basic attack.</div>' +
       '<label class="clab">Perks (' + c.perks.length + ')</label>' + (c.perks.length ? c.perks.map((p) => { const P = Sim.PERKS[p]; return '<div class="kitrow r' + P.r + '"><div class="tx"><b>' + P.name + ' <em class="rt r' + P.r + '">' + C.RARITY[P.r][0] + '</em></b><span>' + P.desc + '</span></div><button class="discard" data-dperk="' + p + '">Discard</button></div>'; }).join('') : '<div class="cnote">No perks yet.</div>') +
       '<label class="clab">Moves</label>' + starter('light', 'light') + starter('heavy', 'heavy') + starter('sp', c.sig ? 'signature' : 'special') +
       (c.moves.length ? c.moves.map((m, i) => { const mi = C.moveInfo(m); return '<div class="kitrow learnt"><div class="tx"><b>' + mi.name + ' <small>from ' + mi.from + '</small></b><span>' + moveExplain(def.extra[i], 'extra') + '</span></div><button class="discard" data-dmove="' + m + '">Discard</button></div>'; }).join('') : '<div class="cnote">No learned moves yet (one every 3 wins).</div>') +
+      '<label class="clab">Weapons (bag ' + (c.bag || []).length + '/4)</label>' + (c.weapon ? wRow(c.weapon, true) : '<div class="cnote">No weapon equipped.</div>') + (c.bag || []).map((w) => wRow(w, false)).join('') +
       '<button class="bigbtn" data-nav="hub">Back to my run</button>';
+    el.querySelectorAll('[data-wuneq]').forEach((b) => { b.onclick = () => { if (!c.weapon || c.bag.length >= 4) return; c.bag.push(c.weapon); c.weapon = null; persist(); keepScroll(() => renderKit(el)); }; });
+    el.querySelectorAll('[data-weq]').forEach((b) => { b.onclick = () => { const w = b.dataset.weq; c.bag = c.bag.filter((q) => q !== w); if (c.weapon) c.bag.push(c.weapon); c.weapon = w; persist(); keepScroll(() => renderKit(el)); }; });
+    el.querySelectorAll('[data-wdis]').forEach((b) => { b.onclick = () => { const w = b.dataset.wdis; showMsg('Discard ' + C.WEAPON[w].name + '?', 'It\'s gone for this run.', 'Discard', () => { c.bag = c.bag.filter((q) => q !== w); if (c.weapon === w) c.weapon = null; persist(); keepScroll(() => renderKit(el)); }, 'Keep it'); }; });
     el.querySelectorAll('[data-dperk]').forEach((b) => { b.onclick = () => { const p = b.dataset.dperk; showMsg('Discard ' + Sim.PERKS[p].name + '?', 'It\'s gone for this run. You won\'t get it back unless it\'s offered again.', 'Discard', () => { c.perks = c.perks.filter((q) => q !== p); persist(); keepScroll(() => renderKit(el)); }, 'Keep it'); }; });
     el.querySelectorAll('[data-dmove]').forEach((b) => { b.onclick = () => { const m = b.dataset.dmove; showMsg('Discard ' + C.moveInfo(m).name + '?', 'Your starter moves stay, so you\'ll still have your basic attacks.', 'Discard', () => { c.moves = c.moves.filter((q) => q !== m); persist(); keepScroll(() => renderKit(el)); }, 'Keep it'); }; });
     bindNav(el);
@@ -943,12 +996,14 @@
     if (m.t === 'pong') { const now = Date.now(), rtt = now - m.echo; if (rtt < mp.rtt) { mp.rtt = rtt; mp.offset = m.now - (m.echo + rtt / 2); } return; }
     if (m.t === 'err') { mpStatus(m.msg, 'err'); if (m.code === 'noroom') { localStorage.removeItem(MP_KEY); const ws = mp.ws; mp.leaving = true; try { ws.close(); } catch (e) { /* ignore */ } mp = null; if (mpPendingBoot) mpPendingBoot(); if (!$('mpScreen').classList.contains('active')) openLobby(''); mpStatus(m.msg, 'err'); } return; }
     if (m.t === 'state') onState(m.room, m.you, m.now);
+    if (m.t === 'chat') onChat(m);
   }
   const meP = () => mp.room.players.find((p) => p.pid === myPid);
   const isHost = () => mp && mp.room && mp.room.host === myPid;
   function hostPickMatchup(same) {
     let a, b, arena;
-    if (same && mu) { a = mu.a; b = mu.b; } else { const p = []; for (let i = 0; i < Sim.BASE_COUNT; i++) p.push(i); a = p[Math.floor(Math.random() * p.length)]; do { b = p[Math.floor(Math.random() * p.length)]; } while (b === a); }
+    if (mp.fvfMode) { mp.ws.send(JSON.stringify({ t: 'matchup', fvf: true, arena: Math.floor(Math.random() * 2) })); return; }
+    if (same && mu && !mu.fvf) { a = mu.a; b = mu.b; } else { const p = []; for (let i = 0; i < Sim.BOSS_IDX; i++) if (Sim.isFree(i)) p.push(i); a = p[Math.floor(Math.random() * p.length)]; do { b = p[Math.floor(Math.random() * p.length)]; } while (b === a); }
     const ap = [0, 1]; arena = ap[Math.floor(Math.random() * ap.length)];
     mp.ws.send(JSON.stringify({ t: 'matchup', a, b, arena }));
   }
@@ -968,11 +1023,18 @@
     if (room.matchup && room.round !== mp.round) {
       mp.round = room.round; $('resultModal').classList.remove('show');
       const mm = room.matchup;
+      document.body.classList.toggle('fvfmode', !!mm.fvf); if (isHost()) mp.fvfMode = !!mm.fvf;
+      if (mm.fvf) {
+        mu = { fvf: true, arena: mm.arena, round: room.round, pick: -1 };
+        $('arenaLine').innerHTML = '🥊 Fighter vs Fighter · round ' + room.round + ' at the ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
+        if (!match || match.phase === 'over' || resolved) { match = null; show('betScreen'); }
+      } else {
       mu = { a: mm.a, b: mm.b, arena: mm.arena, oddsSeed: mm.oddsSeed, round: room.round, odds: null, pick: -1, stakeKey: mu && mu.stakeKey && mu.stakeKey !== 'custom' ? mu.stakeKey : null, custom: 0, type: 'win', scout: [] };
       buildCard($('cardA'), mm.a, 0); buildCard($('cardB'), mm.b, 1);
       $('arenaLine').innerHTML = '👥 Room fight ' + room.round + ' at the ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
       if (!match || match.phase === 'over' || resolved) { match = null; show('betScreen'); }
       computeOdds();
+      }
     }
     if (room.phase === 'fighting' && room.fight && room.fight.id !== mp.fightId) startMpFight(room);
     if (room.fight && match && bet && bet.fightId === room.fight.id) mpFightSync = room.fight;
@@ -981,6 +1043,7 @@
   function startMpFight(room) {
     const me = meP(), f = room.fight; mp.fightId = f.id;
     let b;
+    if (f.fvf) { startFight({ a: -1, b: -1, defs: f.fvf.map((x) => defFromSpec(x.spec, x.nick)), fvf: f.fvf.map((x) => ({ pid: x.pid, nick: x.nick })), arena: mu && mu.fvf ? mu.arena : room.matchup.arena, pick: -1, type: 'watch', stake: 0, odds: 0, seed: f.seed, mp: room.code, fightId: f.id, watch: true }); return; }
     if (me && me.bet && !me.bet.watch && me.bet.stake <= save.coins && save.coins > 0) {
       b = { a: mu.a, b: mu.b, arena: mu.arena, pick: me.bet.pick, type: 'win', stake: me.bet.stake, odds: me.bet.odds, seed: f.seed, coinsBefore: save.coins, simV: Sim.SIM_VERSION, t: Date.now(), mp: room.code, fightId: f.id };
       save.bet = b; setCoins(save.coins - b.stake);
@@ -999,18 +1062,22 @@
   function renderRoom() {
     const on = !!(mp && mp.room);
     document.body.classList.toggle('inroom', on);
-    if (!on) return;
+    if (!on) { document.body.classList.remove('fvfmode'); return; }
     const r = mp.room, me = meP();
     $('roomCode').textContent = r.code; $('roomLink').textContent = shareLink(r.code).replace(/^https?:\/\//, '');
     const nm = (i) => R[i === 0 ? mu.a : mu.b].name.split(' ')[0];
     $('roomPlayers').innerHTML = r.players.map((p) => '<div class="rp' + (p.pid === myPid ? ' me' : '') + '"><span>' + (p.connected ? '🟢' : '⚪') + ' <b>' + esc(p.nick) + '</b>' + (p.pid === r.host ? ' 👑' : '') + (p.pid === myPid ? ' (you)' : '') + '</span><span>' +
-      (!p.connected ? 'disconnected' : p.result ? (p.result.won ? '✅ won ' + p.result.payout : (p.bet && p.bet.watch ? '👀 watched' : '❌ lost')) : p.bet ? (p.bet.watch ? '👀 watching' : '🔒 ' + p.bet.stake + ' on ' + (mu ? nm(p.bet.pick) : '?') + ' @ ' + Number(p.bet.odds).toFixed(2)) : r.phase === 'betting' ? '🤔 choosing…' : '') + '</span></div>').join('') +
+      (!p.connected ? 'disconnected' : r.matchup && r.matchup.fvf ? (p.result ? '🏁 done' : p.bet ? (p.bet.watch ? '👀 watching' : '🥊 fighter ready') : r.phase === 'betting' ? '🤔 choosing…' : '') : p.result ? (p.result.won ? '✅ won ' + p.result.payout : (p.bet && p.bet.watch ? '👀 watched' : '❌ lost')) : p.bet ? (p.bet.watch ? '👀 watching' : '🔒 ' + p.bet.stake + ' on ' + (mu ? nm(p.bet.pick) : '?') + ' @ ' + Number(p.bet.odds).toFixed(2)) : r.phase === 'betting' ? '🤔 choosing…' : '') + '</span></div>').join('') +
       (r.players.length < 2 ? '<div class="rp wait">Waiting for a friend… share the code or link!</div>' : '');
     const locked = me && me.bet;
     $('fightBtn').textContent = locked ? (r.phase === 'betting' ? '🔒 LOCKED · waiting…' : 'FIGHT ON!') : 'LOCK BET';
     $('watchBtn').style.display = r.phase === 'betting' ? '' : 'none';
     $('watchBtn').textContent = locked ? '↩ Change my bet' : '👀 Just watch';
     if (locked) $('fightBtn').disabled = true;
+    const fv = !!(r.matchup && r.matchup.fvf);
+    $('rbMode').innerHTML = isHost() ? '<button class="smallbtn' + (fv ? '' : ' on') + '" data-mode="bet">💰 Bet round</button><button class="smallbtn' + (fv ? ' on' : '') + '" data-mode="fvf">🥊 Fighter vs Fighter</button>' : '<div class="cnote">' + (fv ? '🥊 Fighter vs Fighter round. Bring your fighter!' : '💰 Betting round') + '</div>';
+    $('rbMode').querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { if (r.phase === 'fighting') return; mp.fvfMode = b.dataset.mode === 'fvf'; hostPickMatchup(false); }; });
+    renderChat();
   }
   $('roomShare').onclick = async () => { const link = shareLink(mp.room.code); try { if (navigator.share) await navigator.share({ title: 'Brawl Bets room ' + mp.room.code, text: 'Join my Brawl Bets room! Code ' + mp.room.code, url: link }); else { await navigator.clipboard.writeText(link); $('roomShare').textContent = '✅ Copied!'; setTimeout(() => { $('roomShare').textContent = '🔗 Share link'; }, 1500); } } catch (e) { /* cancelled */ } };
   $('roomLeave').onclick = () => showMsg('Leave room ' + mp.room.code + '?', 'You can rejoin with the same code while the room is open.', 'Leave', () => mpLeave(), 'Stay');
@@ -1028,10 +1095,15 @@
     else if (!b.watch && save.lastMpSettled === b.fightId) res = save.lastMpRes || res;
     if (!b.watch) { save.lastMpSettled = b.fightId; save.lastMpRes = res; persist(); }
     if (mp && mp.ws && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'result', fightId: b.fightId, winner: rec.w, won: res.won, payout: res.payout, coins: save.coins }));
+    if (b.fvf) {
+      const mi = b.fvf.findIndex((x) => x.pid === myPid);
+      if (mi >= 0 && save.lastFvf !== b.fightId) { const o = b.fvf[1 - mi].nick, rr = save.fvfRec[o] || (save.fvfRec[o] = { w: 0, l: 0 }); if (rec.w === mi) rr.w++; else rr.l++; save.lastFvf = b.fightId; persist(); }
+    }
     $('resTitle').textContent = match.f[rec.w].def.name + ' wins!';
-    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + match.f[r.winner].def.name + (r.how === 'ko' ? ' by K.O.' : ' on time')).join('<br>');
+    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time')).join('<br>');
     const mEl = $('resMoney');
-    if (b.watch) { mEl.textContent = 'You watched this one'; mEl.className = 'res-money'; }
+    if (b.fvf) { const mi = b.fvf.findIndex((x) => x.pid === myPid); mEl.textContent = '🏆 Bragging rights to ' + b.fvf[rec.w].nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : ''); mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose'); }
+    else if (b.watch) { mEl.textContent = 'You watched this one'; mEl.className = 'res-money'; }
     else if (res.won) { mEl.textContent = '+' + res.payout + ' coins!'; mEl.className = 'res-money win'; } else { mEl.textContent = 'Unlucky! −' + b.stake + ' coins'; mEl.className = 'res-money lose'; }
     $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
     window.__BB_last = { bet: b, winner: rec.w, rec, payout: res.payout, coinsAfter: save.coins, mp: true, fightId: b.fightId };
@@ -1042,11 +1114,98 @@
     $('mpResults').style.display = on ? '' : 'none'; $('rematchBtn').style.display = on && isHost() ? '' : 'none';
     if (!on) { $('nextBtn').disabled = false; return; }
     const r = mp.room;
+    if (bet.fvf) { $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = isHost() ? 'Next round' : 'Waiting for host…'; $('nextBtn').disabled = !isHost(); return; }
     $('mpResults').innerHTML = r.players.map((p) => '<div class="rp"><b>' + esc(p.nick) + (p.pid === myPid ? ' (you)' : '') + '</b><span>' + (p.result ? (p.bet && p.bet.watch ? '👀 watched' : p.result.won ? '✅ +' + p.result.payout + ' coins' : '❌ lost ' + (p.bet ? p.bet.stake : '')) : p.connected ? '⏳ watching the end…' : '⚪ away') + '</span></div>').join('');
     $('nextBtn').textContent = isHost() ? 'Next fight' : 'Waiting for host…'; $('nextBtn').disabled = !isHost();
   }
   $('rematchBtn').onclick = () => { if (isHost()) hostPickMatchup(true); };
   window.MP = { onStake() { renderRoom(); } };
+
+  // ---------- v0.7 room chat + emotes ----------
+  const EMOTES = ['🔥', '😂', '😱', '👏', '💪', '👑', '😤', '🎉', 'Come on!', 'What a hit!', 'Unlucky!', 'GG!'];
+  const mpSend = (o) => { if (mp && mp.ws && mp.ws.readyState === 1) mp.ws.send(JSON.stringify(o)); };
+  $('emoteBar').innerHTML = EMOTES.map((e, i) => '<button data-emo="' + i + '"' + (i >= 8 ? ' class="cheer"' : '') + '>' + e + '</button>').join('');
+  $('emoteBar').querySelectorAll('[data-emo]').forEach((b) => { b.onclick = () => mpSend({ t: 'emote', e: +b.dataset.emo }); });
+  function sendChat() { const v = $('chatIn').value.trim().slice(0, 80); if (!v) return; mpSend({ t: 'chat', text: v }); $('chatIn').value = ''; }
+  $('chatSend').onclick = sendChat; $('chatIn').onkeydown = (e) => { if (e.key === 'Enter') sendChat(); };
+  function onChat(m) {
+    if (!mp || !mp.room) return; const log = mp.room.chat || (mp.room.chat = []);
+    if (log.some((l) => l.id === m.id)) return; log.push(m); if (log.length > 20) log.shift();
+    if (m.e !== undefined || $('fightScreen').classList.contains('active')) popEmote(m);
+    renderChat();
+  }
+  function popEmote(m) {
+    const box = $('emotePop'), el = document.createElement('div'), t = document.createElement('b'), n = document.createElement('small');
+    const isE = m.e !== undefined; el.className = 'epop' + (isE && m.e < 8 ? '' : ' txt');
+    t.textContent = isE ? EMOTES[m.e] || '' : String(m.text || ''); n.textContent = m.nick; el.append(t, n);
+    el.style.left = (8 + Math.random() * 62) + '%'; box.append(el); setTimeout(() => el.remove(), 2700);
+    while (box.children.length > 8) box.firstChild.remove();
+  }
+  function renderChat() {
+    const log = $('chatLog'); if (!mp || !mp.room) return;
+    log.replaceChildren(...(mp.room.chat || []).slice(-8).map((l) => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = l.nick + ': '; d.append(b, document.createTextNode(l.e !== undefined ? EMOTES[l.e] || '' : l.text)); return d; }));
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // ---------- v0.7 fighter vs fighter (bragging rights only, no coins move) ----------
+  if (!save.fvfRec || typeof save.fvfRec !== 'object') save.fvfRec = {};
+  function myFighters() {
+    const out = [];
+    if (save.uf) out.push({ kind: 'uf', name: save.uf.name, sub: '🥊 Ultimate Fighter · ' + U.evoTitle(save.uf) + ' · rank #' + save.uf.rank });
+    if (save.champ) out.push({ kind: 'champ', name: save.champ.name, sub: '👑 Champion · ' + save.champ.wins + ' win streak' });
+    return out;
+  }
+  function specOf(kind) {
+    if (kind === 'uf') { const c = save.uf; return { kind, name: c.name, style: c.style, look: c.look, stats: c.stats, ag: c.ag, far: c.far, risk: c.risk, rules: c.rules, stance: c.stance, pers: c.pers, evo: c.evo }; }
+    const c = save.champ; return { kind, name: c.name, style: c.style, behave: c.behave, look: c.look, stats: c.stats, perks: (c.perks || []).slice(0, 24), moves: c.moves, sig: c.sig || null, weapon: c.weapon || null };
+  }
+  // strict whitelist: anything unknown falls back to a safe default and every stat is clamped to the mode's caps
+  function cleanSpec(s) {
+    s = s && typeof s === 'object' ? s : {};
+    const kind = s.kind === 'uf' ? 'uf' : 'champ', ids = (a) => a.map((o) => (Array.isArray(o) ? o[0] : o.k));
+    const pick = (v, list, d) => (list.indexOf(v) >= 0 ? v : d), num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
+    const col = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d), L = s.look && typeof s.look === 'object' ? s.look : {}, A = L.acc && typeof L.acc === 'object' ? L.acc : {};
+    const look = { face: pick(L.face, ids(C.LOOK.face), 'smile'), hair: pick(L.hair, ids(C.LOOK.hair), 'spiky'), top: pick(L.top, ids(C.LOOK.top), 'gi'), bottom: pick(L.bottom, ids(C.LOOK.bottom), 'trousers'), weapon: pick(L.weapon, ids(C.LOOK.weapon), ''), acc: {},
+      skin: col(L.skin, '#f6d3b0'), main: col(L.main, '#d93030'), accent: col(L.accent, '#ffd23d'), hairCol: col(L.hairCol, '#1b1430') };
+    ids(C.LOOK.acc).forEach((k) => { if (A[k] === true) look.acc[k] = true; });
+    const st = s.stats && typeof s.stats === 'object' ? s.stats : {}, stats = {};
+    C.STAT_KEYS.forEach((k) => { stats[k] = num(st[k], 1, kind === 'uf' ? U.CAPS[k] || 60 : C.CAPS[k], 3); });
+    const out = { kind, name: String(s.name || '').replace(/[^A-Za-z0-9 '\-.]/g, '').trim().slice(0, 14) || 'Fighter', style: pick(s.style, C.STYLES.map((x) => x.k), 'brawler'), look, stats };
+    if (kind === 'uf') {
+      Object.assign(out, { ag: num(s.ag, 0, 100, 50), far: num(s.far, 0, 100, 50), risk: num(s.risk, 0, 100, 50), stance: pick(s.stance, Object.keys(U.STANCES), 'tiger'), pers: pick(s.pers, Object.keys(U.PERS), 'calm'),
+        rules: (Array.isArray(s.rules) ? s.rules : []).slice(0, 4).filter((r) => r && ids(U.IFS).indexOf(r.if) >= 0 && ids(U.THENS).indexOf(r.then) >= 0).map((r) => ({ if: r.if, then: r.then })),
+        evo: (Array.isArray(s.evo) ? s.evo : []).slice(0, 2).map((e) => num(e, 0, 1, 0)), fatigue: 0, injury: null, wins: 0 });
+    } else {
+      const mv = C.MOVES.map((m) => m.id), sg = s.sig && typeof s.sig === 'object' ? s.sig : null;
+      Object.assign(out, { behave: pick(s.behave, ids(C.BEHAVES), 'aggressive'), perks: [...new Set((Array.isArray(s.perks) ? s.perks : []).filter((p) => typeof p === 'string' && Sim.PERKS[p]))].slice(0, 24),
+        moves: [...new Set((Array.isArray(s.moves) ? s.moves : []).filter((m) => mv.indexOf(m) >= 0))].slice(0, 8), weapon: C.WEAPON[s.weapon] ? s.weapon : null, wins: 0,
+        sig: sg ? { name: String(sg.name || '').replace(/[^A-Za-z0-9 '\-.!]/g, '').slice(0, 18) || 'Signature', effect: pick(sg.effect, ids(C.SIG.effect), 'big'), element: pick(sg.element, ids(C.SIG.element), 'fire'), anim: pick(sg.anim, ids(C.SIG.anim), 'beam') } : null });
+    }
+    return out;
+  }
+  function defFromSpec(raw, nick) {
+    const s = cleanSpec(raw), d = s.kind === 'uf' ? U.buildDef(s, null, null, 0) : C.buildDef(s);
+    d.title = String(nick || 'Player') + '\'s ' + (s.kind === 'uf' ? 'Ultimate Fighter' : 'Champion'); return d;
+  }
+  function fvfRecordHtml() {
+    const r = mp && mp.room, rows = r && r.h2h ? Object.keys(r.h2h) : [];
+    let h = '<div class="fvfrec"><b>🏆 Head-to-head in this room</b>' + (rows.length ? rows.map((k) => { const [a, b] = k.split(' vs '), o = r.h2h[k]; return '<div><span>' + esc(a) + '</span><b>' + (o[a] || 0) + ' – ' + (o[b] || 0) + '</b><span>' + esc(b) + '</span></div>'; }).join('') : '<div><span>No fights yet</span></div>') + '</div>';
+    const mine = Object.keys(save.fvfRec);
+    if (mine.length) h += '<div class="fvfrec"><b>Your record by opponent</b>' + mine.slice(-8).map((n) => '<div><span>vs ' + esc(n) + '</span><b>' + save.fvfRec[n].w + 'W ' + save.fvfRec[n].l + 'L</b></div>').join('') + '</div>';
+    return h;
+  }
+  function renderFvf() {
+    const el = $('fvfPanel'); if (!mp || !mp.room) return;
+    const me = meP(), mine = myFighters(), r = mp.room, ready = r.players.filter((p) => p.connected && p.hasFighter).length;
+    let h = '<h3>🥊 Fighter vs Fighter</h3><div class="cnote center">Bring your own fighter. Same seed, same sim, live on both phones. Bragging rights only, no coins change hands. The first two fighters in, fight.</div>';
+    if (me && me.bet) h += '<div class="cnote center big">' + (me.bet.watch ? '👀 You\'re watching this one.' : '🔒 Your fighter is in! ' + (ready < 2 ? 'Waiting for an opponent…' : 'Waiting for everyone to be ready…')) + '</div><button class="smallbtn wide" id="fvfUndo">↩ Change</button>';
+    else h += mine.map((f) => '<button class="fvfpick" data-fvf="' + f.kind + '"><span><b>' + esc(f.name) + '</b><small>' + esc(f.sub) + '</small></span></button>').join('') +
+      (mine.length ? '' : '<div class="cnote center">No fighter saved yet. Leave the room and make one in Ultimate Fighter or Champion Mode, or just watch.</div>') + '<button class="smallbtn wide" id="fvfWatch">👀 Just watch</button>';
+    el.innerHTML = h + fvfRecordHtml();
+    el.querySelectorAll('[data-fvf]').forEach((b) => { b.onclick = () => mpSend({ t: 'fighter', spec: specOf(b.dataset.fvf) }); });
+    if ($('fvfWatch')) $('fvfWatch').onclick = () => mpSend({ t: 'bet', watch: true });
+    if ($('fvfUndo')) $('fvfUndo').onclick = () => mpSend({ t: 'unbet' });
+  }
 
   // ---------- v0.6 Ultimate Fighter (career mode) ----------
   const U = window.BBUF;
@@ -1087,7 +1246,7 @@
   function renderUf() {
     const el = $('ufBody'); champWinTok++; clearInterval(ufTimer); $('ufCoins').textContent = save.coins;
     const c = save.uf;
-    if (c) { const fin = U.finishTrain(c, Date.now()); if (fin) { persist(); setTimeout(() => showMsg('Training complete! 🏋', fin.kind === 'quick' ? '+1 <b>' + fin.gain + '</b> and a little less tired.' : fin.kind === 'afk' ? 'Big camp done: <b>+4 stat points</b> to spend, fully rested and healed.' : 'Fully rested. Fatigue and injuries cleared.', 'Nice!'), 0); } }
+    if (c) { const fin = U.finishTrain(c, Date.now()); if (fin) { persist(); setTimeout(() => showMsg('Training complete! 🏋', fin.kind === 'quick' ? '+' + (fin.n || 1) + ' <b>' + fin.gain + '</b> and a little less tired.' : fin.kind === 'afk' ? 'Big camp done: <b>+' + fin.pts + ' stat points</b> to spend, fully rested and healed.' : 'Fully rested. Fatigue and injuries cleared.', 'Nice!'), 0); } }
     if (!c && ufView !== 'create' && ufView !== 'board') ufView = 'create';
     if (ufView === 'create') return ufCreate(el);
     if (ufView === 'plan') return ufPlan(el);
@@ -1184,13 +1343,19 @@
       ufTimer = setInterval(() => { const t = c.train; if (!t || Date.now() >= t.end) { renderUf(); return; } $('ufCount').textContent = fmtLeft(t.end - Date.now()); $('ufBar').style.width = Math.round(((Date.now() - t.start) / (t.end - t.start)) * 100) + '%'; }, 1000);
       $('ufCancel').onclick = () => showMsg('Cancel training?', 'You won\'t get the coins back.', 'Cancel it', () => { c.train = null; persist(); renderUf(); }, 'Keep training');
     } else {
-      el.innerHTML = '<div class="cnote center big">One session at a time. Real time, so it keeps going while the app is closed.</div>' +
-        Object.keys(U.CAMP).map((k) => { const s = U.CAMP[k]; return '<div class="campcard"><div class="campic">' + s.icon + '</div><div class="tx"><b>' + s.n + ' · ' + s.t + '</b><span>' + s.d + '</span>' +
+      const tier = save.ufGym | 0, G = U.gymOf(tier), nx = U.GYM[tier + 1], hm = (ms) => ms >= 3600e3 ? Math.round(ms / 3600e3) + ' hours' : Math.round(ms / 1000) + ' sec';
+      const txt = { quick: { t: hm(G.quickMs), d: '+' + G.quickGain + ' to a stat of your choice, −1 fatigue' }, afk: { n: hm(G.afkMs).replace(' hours', '-hour') + ' camp', t: hm(G.afkMs), d: '+' + G.afkPts + ' stat points, clears fatigue and injury' } };
+      el.innerHTML = '<div class="campcard gym"><div class="campic">' + G.icon + '</div><div class="tx"><b>Your gym: ' + G.n + ' <small>tier ' + (tier + 1) + '/' + U.GYM.length + '</small></b><span>' +
+          (nx ? 'Next: <b>' + nx.icon + ' ' + nx.n + '</b>. Quick ' + hm(nx.quickMs) + ' for +' + nx.quickGain + ', big camp ' + hm(nx.afkMs) + ' for +' + nx.afkPts + ' points.' : 'Top-tier gym. Nothing left to buy!') + '</span></div>' +
+          (nx ? '<button class="bigbtn campgo" id="gymBuy"' + (save.coins < nx.price ? ' disabled' : '') + '>' + nx.price + ' 🪙</button>' : '') + '</div>' +
+        '<div class="cnote center big">One session at a time. Real time, so it keeps going while the app is closed.</div>' +
+        Object.keys(U.CAMP).map((k) => { const s = Object.assign({}, U.CAMP[k], txt[k] || {}); return '<div class="campcard"><div class="campic">' + s.icon + '</div><div class="tx"><b>' + s.n + ' · ' + s.t + '</b><span>' + s.d + '</span>' +
           (k === 'quick' ? '<div class="chiprow">' + C.STAT_KEYS.map((st) => '<button class="chip' + (ufQStat === st ? ' sel' : '') + '" data-qs="' + st + '"' + (U.CAPS[st] && c.stats[st] >= U.CAPS[st] ? ' disabled' : '') + '>' + st + '</button>').join('') + '</div>' : '') +
           '</div><button class="bigbtn campgo" data-camp="' + k + '"' + (save.coins < s.cost ? ' disabled' : '') + '>' + (s.cost ? s.cost + ' 🪙' : 'Free') + '</button></div>'; }).join('') +
         '<button class="smallbtn wide" data-ufnav="career">← Back to career</button>';
       el.querySelectorAll('[data-qs]').forEach((b) => { b.onclick = () => { ufQStat = b.dataset.qs; ufKeep(() => renderUf()); }; });
-      el.querySelectorAll('[data-camp]').forEach((b) => { b.onclick = () => { const k = b.dataset.camp, s = U.CAMP[k]; if (c.train || save.coins < s.cost) return; if (s.cost) setCoins(save.coins - s.cost); U.startTrain(c, k, k === 'quick' ? ufQStat : null, Date.now()); persist(); Au.coins(10); renderUf(); }; });
+      el.querySelectorAll('[data-camp]').forEach((b) => { b.onclick = () => { const k = b.dataset.camp, s = U.CAMP[k]; if (c.train || save.coins < s.cost) return; if (s.cost) setCoins(save.coins - s.cost); U.startTrain(c, k, k === 'quick' ? ufQStat : null, Date.now(), save.ufGym | 0); persist(); Au.coins(10); renderUf(); }; });
+      if ($('gymBuy')) $('gymBuy').onclick = () => { if (!nx || save.coins < nx.price) return; showMsg('Upgrade the gym?', nx.icon + ' <b>' + nx.n + '</b> for ' + nx.price + ' 🪙. Applies to every new session, for every fighter you make.', 'Buy it', () => { if (save.coins < nx.price) return; setCoins(save.coins - nx.price); save.ufGym = tier + 1; persist(); Au.coins(16); renderUf(); }, 'Not now'); };
     }
     el.querySelectorAll('[data-ufnav]').forEach((b) => { b.onclick = () => openUf(b.dataset.ufnav); });
   }
@@ -1254,7 +1419,7 @@
     else { const m = Sim.simulateMatch(b.a, b.b, b.seed), res = settle(b, Sim.recordOf(m)); showMsg('While you were away…', R[m.ids[m.winner]].name + ' won your last fight.<br>' + (res.won ? 'You collected <b>' + res.payout + ' coins</b>!' : 'Your ' + b.stake + ' coin bet was lost.'), 'OK'); }
   } else if (save.uf && save.uf.pending) showMsg('Fight interrupted!', 'Your Ultimate Fighter bout was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => ufFight());
   else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
-  else if (migrateNote) showMsg('Welcome to v0.6!', migrateNote, 'Nice!');
+  else if (migrateNote) showMsg('Welcome to v0.7!', migrateNote, 'Nice!');
   else checkBroke();
   window.__BB = { get ufWin() { return ufWin; }, get ufView() { return ufView; }, openUf, renderUf, U, get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
   requestAnimationFrame((t) => { lastT = t; frame(t); });

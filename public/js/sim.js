@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIM_VERSION = 4;
+  const SIM_VERSION = 5;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
   const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
@@ -127,6 +127,47 @@
       light: PR({ name: 'Bone Toss', anim: 'cast', proj: 'bone', dmg: 5, speed: 9 }), heavy: H({ name: 'Grave Claw', anim: 'chop', range: 84 }),
       sp: S('drain', 'Soul Drain', '#9dff6a'),
       look: { skin: '#b8c4a8', hair: '#1a1a1a', hairStyle: 'skullhood', hat: '#2a2430', top: '#2a2430', sleeve: '#2a2430', pants: '#2a2430', shin: '#2a2430', feet: '#1a1a1a', glove: '#b8c4a8', belt: '#9dff6a', band: null, build: 0.9, height: 1.04, robe: '#2a2430', weapon: 'scythe', cape: '#4a1a3a' } },
+    // ---- v0.7: eight new free fighters ----
+    { id: 'gantetsu', name: 'Gantetsu Oyama', title: 'Mountain Sumo', blurb: 'An immovable wall of a man. Slaps faster than you can blink.',
+      stats: { power: 8, speed: 4, defence: 7, hp: 9, special: 5 }, aggr: 0.6,
+      light: L({ name: 'Palm Thrust', anim: 'punch', range: 76, dmg: 5.5 }), heavy: H({ name: 'Belly Bump', anim: 'push', range: 84, dmg: 11, knock: 22 }),
+      sp: Object.assign(S('shock', 'Hundred-Palm Slap', '#ffcf6a'), { range: 100 }),
+      look: { skin: '#f0c49a', hair: '#1b1430', hairStyle: 'topknot', top: 'skin', sleeve: 'skin', pants: '#2a3a8a', shin: 'skin', feet: 'skin', glove: '#f0c49a', belt: '#2a3a8a', band: null, build: 1.5, height: 1.04 } },
+    { id: 'volt', name: 'MK-Volt', title: 'Rogue Battle Robot', style: 'mixed', blurb: 'Piston punches up close, rocket fists from afar, missiles when charged.',
+      stats: { power: 6, speed: 5, defence: 7, hp: 7, special: 6 }, aggr: 0.62,
+      light: L({ name: 'Piston Jab', anim: 'punch', range: 78 }), heavy: PR({ name: 'Rocket Fist', anim: 'aim', proj: 'bullet', dmg: 8, speed: 11, startup: 14, recovery: 20, size: 30 }),
+      sp: S('barrage', 'Missile Storm', '#ff7a2a'),
+      look: { skin: '#a8b4c4', hair: '#555', hairStyle: 'robot', top: '#3a4a5a', sleeve: '#a8b4c4', pants: '#3a4a5a', shin: '#a8b4c4', feet: '#2a3440', glove: '#5a6a7a', belt: '#ffd23d', band: '#3dfcff', build: 1.15, height: 1.06 } },
+    { id: 'barrow', name: 'Redd Barrow', title: 'Cutlass Corsair', style: 'mixed', blurb: 'Swashbuckling pirate. Cutlass up close, a flintlock volley when it counts.',
+      stats: { power: 6, speed: 6, defence: 4, hp: 6, special: 5 }, aggr: 0.66,
+      light: L({ name: 'Cutlass Slash', anim: 'chop', range: 84 }), heavy: H({ name: 'Boot to the Gut', anim: 'kick', range: 90 }),
+      sp: S('barrage', 'Flintlock Volley', '#ffd23d'),
+      look: { skin: '#e0a878', hair: '#3a1a0a', hairStyle: 'tricorn', hat: '#2a1a1a', top: '#b82a2a', sleeve: '#f7f4ea', pants: '#2a2a4a', shin: '#3a2a1a', feet: '#3a2a1a', glove: '#e0a878', belt: '#ffd23d', band: null, build: 1.02, height: 1.02, patch: true, weapon: 'cutlass' } },
+    { id: 'condor', name: 'El Cóndor Rojo', title: 'Masked High-Flyer', blurb: 'Lucha libre star. Dropkicks, chops and a sky-high moonsault slam.',
+      stats: { power: 5, speed: 8, defence: 4, hp: 5, special: 5 }, aggr: 0.72,
+      light: L({ name: 'Knife-Edge Chop', anim: 'chop', range: 74 }), heavy: H({ name: 'Dropkick', anim: 'kick', range: 96, dmg: 10 }),
+      sp: S('grab', 'Moonsault Slam', '#ff3d6a'),
+      look: { skin: '#c98a5a', hair: '#111', hairStyle: 'mask', hat: '#d93030', band: '#ffd23d', top: 'skin', sleeve: 'skin', pants: '#d93030', shin: '#ffd23d', feet: '#d93030', glove: '#c98a5a', belt: '#ffd23d', build: 1.05, height: 1, cape: '#ffd23d' } },
+    { id: 'frostine', name: 'Frostine Vale', title: 'Glacier Sorceress', style: 'magic', magic: true, blurb: 'Freezes the air with frost darts and buries foes in a hailstorm.',
+      stats: { power: 6, speed: 5, defence: 5, hp: 5, special: 9 }, aggr: 0.52,
+      light: PR({ name: 'Frost Dart', anim: 'cast', proj: 'ice', dmg: 4.5, speed: 11 }), heavy: PR({ name: 'Glacier Shard', anim: 'cast', proj: 'ice', dmg: 9, speed: 8, startup: 16, recovery: 22, size: 38 }),
+      sp: S('volley', 'Hailstorm', '#8fe6ff'),
+      look: { skin: '#f4e4f0', hair: '#e8f6ff', hairStyle: 'ponytail', top: '#3a8ad8', sleeve: '#bfe8ff', pants: '#3a8ad8', shin: '#3a8ad8', feet: '#1a3a6a', glove: '#bfe8ff', belt: '#ffffff', band: null, build: 0.86, height: 1, robe: '#3a8ad8', weapon: 'wand', aura: '#8fe6ff' } },
+    { id: 'bento', name: 'Bento Ginga', title: 'Capoeira Spinner', blurb: 'Never stops moving. Cartwheels in with a crescent-kick rush.',
+      stats: { power: 6, speed: 7, defence: 4, hp: 5, special: 5 }, aggr: 0.68,
+      light: L({ name: 'Martelo', anim: 'kick', range: 80, dmg: 4.5 }), heavy: H({ name: 'Armada', anim: 'highkick', range: 98 }),
+      sp: Object.assign(S('dash', 'Meia-Lua Rush', '#3ec46d'), { dmg: 14 }),
+      look: { skin: '#8d5a3a', hair: '#1b1430', hairStyle: 'bald', top: 'skin', sleeve: 'skin', pants: '#f7f4ea', shin: 'pants', feet: 'skin', glove: '#8d5a3a', belt: '#3ec46d', band: '#3ec46d', bandAll: true, build: 0.9, height: 1.02 } },
+    { id: 'pao', name: 'Old Pao', title: 'Tipsy Kung-Fu Master', blurb: 'Looks wobbly. Isn\'t. Vanishes and reappears behind you.',
+      stats: { power: 6, speed: 6, defence: 5, hp: 6, special: 6 }, aggr: 0.58,
+      light: L({ name: 'Wobble Palm', anim: 'punch' }), heavy: H({ name: 'Tumbling Heel', anim: 'sweep', range: 100 }),
+      sp: S('teleport', 'Stumble Step', '#ffcf6a'),
+      look: { skin: '#e8c49a', hair: '#e8e8f0', hairStyle: 'beard', top: '#8a5a2a', sleeve: '#8a5a2a', pants: '#5a3a1a', shin: '#5a3a1a', feet: '#2a1a0a', glove: '#e8c49a', belt: '#d93030', band: null, build: 0.92, height: 0.95 } },
+    { id: 'tess', name: 'Tess Thunderhoof', title: 'Rodeo Wrangler', blurb: 'Lassos from long range and hogties anyone who gets close.',
+      stats: { power: 6, speed: 6, defence: 5, hp: 5, special: 5 }, aggr: 0.64,
+      light: L({ name: 'Spur Kick', anim: 'kick' }), heavy: H({ name: 'Lasso Lash', anim: 'chop', range: 118, dmg: 9 }),
+      sp: Object.assign(S('grab', 'Hogtie Throw', '#c8742a'), { range: 96 }),
+      look: { skin: '#f0b98a', hair: '#c8742a', hairStyle: 'cowboy', hat: '#f7f4ea', top: '#3a7ad8', sleeve: '#3a7ad8', pants: '#3a4a7a', shin: '#5a3a1a', feet: '#5a3a1a', glove: '#8a5a32', belt: '#ffd23d', band: '#d93030', build: 0.95, height: 1 } },
     // ---- secret boss ----
     { id: 'kaiser', name: 'Eclipse Kaiser', title: 'Tyrant of the Black Sun', style: 'mixed', boss: true, blurb: 'Secret boss. Armoured, enormous and wreathed in dark fire.',
       stats: { power: 6, speed: 6, defence: 6, hp: 7, special: 6 }, aggr: 0.7,
@@ -135,7 +176,8 @@
       look: { skin: '#6a5a7a', hair: '#ffd23d', hairStyle: 'helm', hat: '#2a2236', top: '#2a2236', sleeve: '#3a2e4a', pants: '#2a2236', shin: '#3a2e4a', feet: '#ffd23d', glove: '#ffd23d', belt: '#ffd23d', band: null, build: 1.3, height: 1.15, cape: '#8a1a3a', aura: '#c04aff' } },
   ];
   ROSTER.forEach((d, i) => { d.idx = i; if (!d.style) d.style = 'melee'; });
-  const BASE_COUNT = 8, BOSS_IDX = ROSTER.length - 1;
+  const BASE_COUNT = 8, BOSS_IDX = ROSTER.length - 1, FREE_FROM = 16; // v0.7 fighters (16..BOSS_IDX-1) are free for everyone
+  const isFree = (i) => i < BASE_COUNT || (i >= FREE_FROM && i < BOSS_IDX);
 
   const maxHpOf = (d) => K.hpBase + d.stats.hp * K.hpPer;
   // Every stat effect lives here so the in-game Stats Info screen can quote the real numbers.
@@ -646,5 +688,5 @@
     return summarise(recs, [nm(i), nm(j)]);
   }
 
-  return { K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
+  return { FREE_FROM, isFree, K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
 });

@@ -1,4 +1,4 @@
-/* Brawl Bets v0.6 - Ultimate Fighter career rules: brain, stances, personalities, evolution, rankings, rival, training. Pure logic, no DOM. */
+/* Brawl Bets v0.7 - Ultimate Fighter career rules: brain, stances, personalities, evolution, rankings, rival, training. Pure logic, no DOM. */
 (function () {
   'use strict';
   const Sim = window.BBSim, C = window.BBChamp, R = Sim.ROSTER;
@@ -33,6 +33,8 @@
     beast: ['Feral Alpha', 'Stone Hide'], boxer: ['Knockout Artist', 'Counter Puncher'], archer: ['Eagle Eye', 'Wind Ranger'], mage: ['Arcane Blaster', 'Rune Warden'],
     summoner: ['Spirit Caller', 'Totem Keeper'], staff: ['Thunder Staff', 'Monk Master'], blade: ['Storm Blade', 'Silk Dancer'], storm: ['Tempest Queen', 'Calm Eye'],
     necro: ['Grave Lord', 'Bone Warden'], warlord: ['Conqueror', 'Iron Marshal'],
+    sumo: ['Yokozuna', 'Mountain Wall'], robot: ['War Machine', 'Fortress Unit'], pirate: ['Dread Captain', 'Sea Dog'], luchador: ['High Flyer', 'Ring General'],
+    frost: ['Blizzard Queen', 'Glacier Ward'], capoeira: ['Berimbau Storm', 'Ginga Ghost'], drunken: ['Wine Dragon', 'Swaying Willow'], wrangler: ['Rodeo Star', 'Ranch Hand'],
   };
   const EVO_BONUS = [{ power: 2, speed: 1, dmg: 0.05 }, { defence: 2, hp: 2, take: 0.05 }];
   function evoOptions(c) {
@@ -76,7 +78,7 @@
   // stat budget of a ranked opponent: rises as the rank number falls and keeps creeping up forever with title defences
   const budgetFor = (rank, c) => 23 + (100 - rank) * 0.42 + (c.defences || 0) * 1.2;
   // per-style handicap so every style starts around a 60% win chance (tuned by simulation, like Champion Mode)
-  const STYLE_K = { brawler: 0.81, kicker: 0.86, grappler: 0.94, ninja: 0.84, beast: 0.65, boxer: 0.7, archer: 1.06, mage: 1.06, summoner: 1.07, staff: 1.07, blade: 0.74, storm: 1.1, necro: 1.02, warlord: 1 };
+  const STYLE_K = { brawler: 0.78, kicker: 0.89, grappler: 0.99, ninja: 0.84, beast: 0.69, boxer: 0.67, archer: 1.11, mage: 1.1, summoner: 1.07, staff: 1.15, blade: 0.82, storm: 1.14, sumo: 0.78, robot: 0.86, pirate: 1, luchador: 0.86, frost: 1.1, capoeira: 0.97, drunken: 0.89, wrangler: 1.04, necro: 1, warlord: 1 };
   const kOf = (c) => STYLE_K[c.style] || 1;
   function scaleStats(base, total) {
     const keys = STAT_KEYS, sum = keys.reduce((t, k) => t + base[k], 0), st = {};
@@ -143,15 +145,24 @@
     rest: { n: 'Rest day', t: '2 min', icon: '🛌', ms: 2 * 60 * 1000, cost: 0, d: 'Clears all fatigue and any injury. Free.' },
     afk: { n: '8-hour camp', t: '8 hours', icon: '🏕', ms: 8 * 3600 * 1000, cost: 150, d: '+4 stat points, clears fatigue and injury' },
   };
-  function startTrain(c, kind, stat, now) { const k = CAMP[kind]; c.train = { kind, stat: stat || null, start: now, end: now + k.ms }; }
+  // v0.7 gym: one-off coin upgrades that make camp faster and bigger (tier is kept across careers)
+  const GYM = [
+    { n: 'Back-alley gym', icon: '🥊', price: 0, quickMs: 30e3, quickGain: 1, afkMs: 8 * 3600e3, afkPts: 4 },
+    { n: 'Iron dumbbells', icon: '🏋', price: 250, quickMs: 20e3, quickGain: 1, afkMs: 6 * 3600e3, afkPts: 5 },
+    { n: 'Sparring robots', icon: '🤖', price: 750, quickMs: 15e3, quickGain: 2, afkMs: 5 * 3600e3, afkPts: 6 },
+    { n: 'Champion\'s complex', icon: '🏟', price: 2000, quickMs: 10e3, quickGain: 2, afkMs: 4 * 3600e3, afkPts: 8 },
+  ];
+  const gymOf = (tier) => GYM[Math.max(0, Math.min(GYM.length - 1, tier | 0))];
+  const campMs = (kind, tier) => kind === 'quick' ? gymOf(tier).quickMs : kind === 'afk' ? gymOf(tier).afkMs : CAMP[kind].ms;
+  function startTrain(c, kind, stat, now, tier) { c.train = { kind, stat: stat || null, start: now, end: now + campMs(kind, tier), gym: tier | 0 }; }
   function finishTrain(c, now) {
     const t = c.train; if (!t || now < t.end) return null;
     c.train = null; const out = { kind: t.kind };
-    if (t.kind === 'quick') { const k = t.stat || 'power'; c.stats[k]++; c.fatigue = Math.max(0, fatigueOf(c, now) - 1); c.fatigueT = now; out.gain = k; }
-    else { c.fatigue = 0; c.injury = null; if (t.kind === 'afk') { c.pts += 4; out.pts = 4; } }
+    if (t.kind === 'quick') { const k = t.stat || 'power', g = gymOf(t.gym).quickGain; c.stats[k] += g; out.n = g; c.fatigue = Math.max(0, fatigueOf(c, now) - 1); c.fatigueT = now; out.gain = k; }
+    else { c.fatigue = 0; c.injury = null; if (t.kind === 'afk') { const p = gymOf(t.gym).afkPts; c.pts += p; out.pts = p; } }
     c.trained = (c.trained || 0) + 1;
     return out;
   }
   window.BBUF = { CAPS, START_PTS, STANCES, PERS, IFS, THENS, TACTICS, TEND, EDGE, EVO_AT, EVO, evoOptions, evoTitle, effStats, fatigueOf, capped, buildDef, ufBlock, tendOf, budgetFor,
-    STYLE_K, applyResult, newCareer, rankedOpp, rivalOpp, scheduleNext, oppDef, newRival, rivalTick, statTotal, coinsFor, rankAfter, scoreOf, wear, CAMP, startTrain, finishTrain, FATIGUE_MS };
+    STYLE_K, applyResult, newCareer, rankedOpp, rivalOpp, scheduleNext, oppDef, newRival, rivalTick, statTotal, coinsFor, rankAfter, scoreOf, wear, CAMP, GYM, gymOf, campMs, startTrain, finishTrain, FATIGUE_MS };
 })();

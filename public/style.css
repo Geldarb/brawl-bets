@@ -307,3 +307,20 @@ body.inroom #ufBtn{display:none!important}
 .ufbests{display:flex;gap:6px;margin-bottom:10px}.ufbests div{flex:1;text-align:center;background:#16121f;border-radius:12px;padding:8px}.ufbests b{display:block;font-size:24px;color:#ffd23d}.ufbests small{font-size:12px;color:#cdb8ff}
 .lbrow{display:flex;align-items:center;gap:8px;background:#24164a;border-radius:12px;padding:8px;margin-bottom:6px}.lbrow.me{outline:3px solid #ffd23d}.lbrow .tx{flex:1;min-width:0;display:flex;flex-direction:column}.lbrow small{font-size:12px;color:#cdb8ff}
 .lbn{font-size:20px;font-weight:900;width:28px;text-align:center}.lbs{font-size:20px;color:#ffd23d}
+/* v0.7 */
+.kbtns{display:flex;flex-direction:column;gap:6px}.discard.eq{background:#2d7bff;color:#fff}
+.upg.wdrop.rL{box-shadow:0 0 14px #ffc21a99}.upg.wdrop .chiprow{margin-top:8px}
+.campcard.gym{border:2px solid #ffc21a}
+.rbmode{display:flex;gap:6px;margin:6px 0}.rbmode button{flex:1}.rbmode .on{background:#ffd23d;color:#2a1600}
+.rbchat{margin-top:6px}.chatlog{max-height:84px;overflow-y:auto;font-size:13px;background:#0003;border-radius:8px;padding:4px 8px;margin-bottom:4px}.chatlog:empty{display:none}
+.chatrow{display:flex;gap:6px}.chatrow input{flex:1;min-width:0;font-size:16px;padding:8px;border-radius:8px;border:0}
+body.fvfmode .cards,body.fvfmode #pickHint,body.fvfmode #betInfoBtn,body.fvfmode #h2h,body.fvfmode #betTypes,body.fvfmode #stakes,body.fvfmode #customRow,body.fvfmode #returns,body.fvfmode #fightBtn,body.fvfmode #watchBtn{display:none!important}
+.fvfpanel{display:none}body.fvfmode .fvfpanel{display:block}
+.fvfpanel h3{margin:6px 0;text-align:center}.fvfpick{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;margin:6px 0;padding:8px 12px;border-radius:12px;border:2px solid #ffd23d;background:#2a2150;color:#fff;font-size:16px;text-align:left}
+.fvfpick b{display:block}.fvfpick small{opacity:.8}.fvfpick.sel{background:#ffd23d;color:#2a1600}.fvfrec{background:#0003;border-radius:10px;padding:6px 10px;margin-top:8px;font-size:14px}.fvfrec div{display:flex;justify-content:space-between}
+.emotebar{display:none;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px}body.inroom .emotebar{display:flex}
+.emotebar button{min-width:44px;min-height:44px;font-size:22px;border-radius:12px;border:0;background:#2a2150;color:#fff}.emotebar button.cheer{font-size:13px;font-weight:800;padding:0 10px}
+.emotepop{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.epop{position:absolute;bottom:18%;display:flex;flex-direction:column;align-items:center;animation:epop 2.6s ease-out forwards;max-width:60%}
+.epop b{font-size:34px;line-height:1.1;text-shadow:0 2px 6px #000}.epop.txt b{font-size:15px;background:#fff;color:#222;padding:4px 10px;border-radius:12px;text-shadow:none;word-break:break-word}.epop small{font-size:11px;color:#fff;text-shadow:0 1px 3px #000}
+@keyframes epop{0%{transform:translateY(20px) scale(.6);opacity:0}12%{transform:translateY(0) scale(1.1);opacity:1}80%{opacity:1}100%{transform:translateY(-120px) scale(1);opacity:0}}

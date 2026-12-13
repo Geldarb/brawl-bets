@@ -1,22 +1,23 @@
-/* Brawl Bets v0.5 - Champion Mode rules: styles, looks, perks, move offers, opponents. Pure logic, no DOM. */
+/* Brawl Bets v0.7 - Champion Mode rules: styles, looks, perks, move offers, opponents. Pure logic, no DOM. */
 (function () {
   'use strict';
   const Sim = window.BBSim, R = Sim.ROSTER;
   const STYLES = [
     ['brawler', 'Brawler', 0], ['kicker', 'Kicker', 1], ['grappler', 'Grappler', 2], ['ninja', 'Ninja', 3], ['beast', 'Beast', 4], ['boxer', 'Boxer', 5],
     ['archer', 'Archer', 8], ['mage', 'Mage', 9], ['summoner', 'Summoner', 10], ['staff', 'Staff Fighter', 12], ['blade', 'Blade Dancer', 13], ['storm', 'Storm Witch', 14],
-    ['necro', 'Necromancer', 15, true], ['warlord', 'Warlord', 16, true],
+    ['sumo', 'Sumo', 16], ['robot', 'Battle Robot', 17], ['pirate', 'Pirate', 18], ['luchador', 'Luchador', 19], ['frost', 'Frost Mage', 20], ['capoeira', 'Capoeira', 21], ['drunken', 'Drunken Master', 22], ['wrangler', 'Wrangler', 23],
+    ['necro', 'Necromancer', 15, true], ['warlord', 'Warlord', Sim.BOSS_IDX, true],
   ].map(([k, n, a, legacy]) => ({ k, n, a, legacy: !!legacy }));
   const BEHAVES = [['aggressive', 'Aggressive', 'Charges in and keeps swinging'], ['defensive', 'Defensive', 'Blocks a lot, punishes mistakes'], ['keepaway', 'Keep-away', 'Backs off and fights at range']].map(([k, n, d]) => ({ k, n, d }));
   const STAT_KEYS = ['power', 'speed', 'defence', 'hp', 'special'];
   const CAPS = { power: 20, speed: 14, defence: 14, hp: 30, special: 20 };
   const LOOK = {
     face: [['determined', 'Determined'], ['smile', 'Grinning'], ['angry', 'Fierce'], ['shades', 'Shades'], ['scar', 'Scarred']],
-    hair: [['skullhood', 'Skull hood', 1], ['helm', 'Visor helm', 1], ['monk', 'Monk', 1], ['spiky', 'Spiky'], ['ponytail', 'Ponytail'], ['topknot', 'Topknot'], ['flattop', 'Flat-top'], ['mane', 'Wild mane'], ['buns', 'Buns'], ['bald', 'Bald'], ['beard', 'Beard'], ['ninja', 'Ninja mask'], ['hood', 'Hood'], ['wizard', 'Wizard hat'], ['cowboy', 'Cowboy hat'], ['witch', 'Witch hat']],
+    hair: [['skullhood', 'Skull hood', 1], ['helm', 'Visor helm', 1], ['monk', 'Monk', 1], ['spiky', 'Spiky'], ['ponytail', 'Ponytail'], ['topknot', 'Topknot'], ['flattop', 'Flat-top'], ['mane', 'Wild mane'], ['buns', 'Buns'], ['bald', 'Bald'], ['beard', 'Beard'], ['ninja', 'Ninja mask'], ['hood', 'Hood'], ['wizard', 'Wizard hat'], ['cowboy', 'Cowboy hat'], ['witch', 'Witch hat'], ['mask', 'Luchador mask'], ['robot', 'Robot head'], ['tricorn', 'Pirate hat']],
     top: [['gi', 'Gi'], ['tank', 'Vest'], ['bare', 'Bare'], ['robe', 'Robe']],
     bottom: [['trousers', 'Trousers'], ['shorts', 'Shorts'], ['boots', 'Boots']],
     weapon: [['', 'None'], ['staff', 'Staff'], ['blades', 'Twin blades'], ['bow', 'Bow'], ['wand', 'Wand'], ['scythe', 'Scythe']],
-    acc: [['band', 'Headband'], ['cape', 'Cape'], ['belt', 'Belt'], ['gloves', 'Big gloves'], ['aura', 'Glowing aura', 1]],
+    acc: [['band', 'Headband'], ['cape', 'Cape'], ['belt', 'Belt'], ['gloves', 'Big gloves'], ['aura', 'Glowing aura', 1], ['patch', 'Eyepatch']],
   };
   const SKINS = ['#f6d3b0', '#f0b98a', '#c98a5a', '#8d5a3a', '#5a3a26', '#9be37d', '#9fc3ff'];
   const COLOURS = ['#d93030', '#ff7a1a', '#ffd23d', '#3ec46d', '#2d6fe0', '#7a3dd8', '#ff5aa8', '#f7f4ea', '#2a2a33', '#16a0a0'];
@@ -25,22 +26,56 @@
   function lookOf(c) {
     const L = c.look, main = L.main, acc = L.accent, a = L.acc || {};
     const lk = { skin: L.skin, hair: L.hairCol, hairStyle: L.hair, face: L.face, build: 1, height: 1, glove: a.gloves ? acc : L.skin, bigGloves: !!a.gloves,
-      belt: a.belt ? acc : null, band: a.band ? acc : null, bandAll: !!a.band, cape: a.cape ? acc : null, weapon: L.weapon || null, aura: a.aura ? acc : null };
+      belt: a.belt ? acc : null, band: a.band ? acc : null, bandAll: !!a.band, cape: a.cape ? acc : null, weapon: L.weapon || null, aura: a.aura ? acc : null, patch: !!a.patch };
+    if (L.hair === 'mask') lk.band = main;
+    const W = c.weapon && WEAPON[c.weapon]; if (W) { lk.weapon = W.look; lk.wglow = W.r === 'C' ? null : RARITY[W.r][1]; }
     if (L.top === 'gi') { lk.top = main; lk.sleeve = main; } else if (L.top === 'tank') { lk.top = main; lk.sleeve = 'skin'; } else if (L.top === 'bare') { lk.top = 'skin'; lk.sleeve = 'skin'; } else { lk.top = main; lk.sleeve = main; lk.robe = main; }
     if (L.bottom === 'trousers') { lk.pants = main; lk.shin = 'pants'; lk.feet = 'skin'; } else if (L.bottom === 'shorts') { lk.pants = main; lk.shin = 'skin'; lk.feet = '#2a2a33'; } else { lk.pants = main; lk.shin = '#3a2a20'; lk.feet = '#3a2a20'; }
     if (L.top === 'bare' && L.bottom === 'trousers') lk.pants = main;
-    if (['wizard', 'cowboy', 'witch', 'hood', 'skullhood'].indexOf(L.hair) >= 0) lk.hat = acc;
+    if (['wizard', 'cowboy', 'witch', 'hood', 'skullhood', 'tricorn', 'mask'].indexOf(L.hair) >= 0) lk.hat = acc;
     return lk;
   }
   // a champion record -> a sim fighter def (stats capped so formulas stay sane)
   function buildDef(c) {
     const base = R[STYLES.find((s) => s.k === c.style).a], stats = {};
-    STAT_KEYS.forEach((k) => { stats[k] = Math.min(CAPS[k], c.stats[k]); });
+    const W = c.weapon && WEAPON[c.weapon];
+    STAT_KEYS.forEach((k) => { stats[k] = Math.min(CAPS[k], c.stats[k] + (W && W.st[k] ? W.st[k] : 0)); });
     const perks = {}; (c.perks || []).forEach((p) => { perks[p] = true; });
     return { id: 'champ', idx: -1, name: c.name, title: STYLES.find((s) => s.k === c.style).n, style: base.style, magic: base.magic, behave: c.behave,
       aggr: c.behave === 'aggressive' ? 0.85 : c.behave === 'defensive' ? 0.45 : base.aggr, stats, light: base.light, heavy: base.heavy,
-      extra: (c.moves || []).map(moveOf), perks, look: lookOf(c), sp: c.sig ? sigMove(c.sig) : base.sp };
+      extra: (c.moves || []).map(moveOf).concat(W ? [weaponMove(W)] : []), perks, look: lookOf(c), sp: c.sig ? sigMove(c.sig) : base.sp };
   }
+  // ---- v0.7 weapons: stats, a new look and a unique special (a cooldown move), in three rarities ----
+  const WEAPONS = [
+    ['oak_staff', 'Oak Staff', 'C', 'staff', { defence: 1 }, ['stun', 'wind', 'slam', 'Timber Slam']],
+    ['iron_hammer', 'Iron Hammer', 'C', 'hammer', { power: 1 }, ['big', 'fire', 'slam', 'Anvil Drop']],
+    ['hunting_bow', 'Hunting Bow', 'C', 'bow', { speed: 1 }, ['multi', 'wind', 'rain', 'Arrow Shower']],
+    ['twin_daggers', 'Twin Daggers', 'C', 'blades', { speed: 1 }, ['stun', 'shadow', 'dash', 'Shadow Step']],
+    ['apprentice_wand', 'Apprentice Wand', 'C', 'wand', { special: 1 }, ['multi', 'ice', 'beam', 'Frost Barrage']],
+    ['boarding_cutlass', 'Boarding Cutlass', 'C', 'cutlass', { power: 1 }, ['lifesteal', 'shadow', 'dash', 'Plunder Rush']],
+    ['storm_spear', 'Storm Spear', 'R', 'spear', { power: 1, speed: 1 }, ['stun', 'lightning', 'dash', 'Thunder Lance']],
+    ['frost_scythe', 'Frost Scythe', 'R', 'scythe', { special: 2 }, ['lifesteal', 'ice', 'slam', 'Winter Reaping']],
+    ['titan_maul', 'Titan Maul', 'R', 'hammer', { power: 2 }, ['stun', 'fire', 'slam', 'Quake Smash']],
+    ['gale_bow', 'Gale Bow', 'R', 'bow', { speed: 1, special: 1 }, ['big', 'wind', 'beam', 'Piercing Gale']],
+    ['dragon_fangs', 'Dragon Fangs', 'L', 'blades', { power: 2, speed: 2 }, ['multi', 'fire', 'dash', 'Dragon Rush']],
+    ['sun_staff', 'Staff of the Sun', 'L', 'staff', { defence: 2, special: 2 }, ['big', 'fire', 'beam', 'Solar Flare']],
+    ['void_scythe', 'Void Scythe', 'L', 'scythe', { power: 2, special: 2 }, ['lifesteal', 'shadow', 'rain', 'Void Harvest']],
+    ['thunder_hammer', 'Thundergod Hammer', 'L', 'hammer', { power: 3, hp: 1 }, ['stun', 'lightning', 'rain', 'Heaven Splitter']],
+  ].map(([id, name, r, look, st, sp]) => ({ id, name, r, look, st, sp: { effect: sp[0], element: sp[1], anim: sp[2], name: sp[3] } }));
+  const WEAPON = {}; WEAPONS.forEach((w) => { WEAPON[w.id] = w; });
+  const W_DMG = { C: 0.45, R: 0.6, L: 0.75 };
+  const W_OPP = { C: 1.06, R: 1.08, L: 1.1 }; // opponents scale a little with your weapon so openers stay ~55-75% // weapon specials are cooldown moves on top of your super, so they hit softer
+  function weaponMove(W) { const mv = sigMove(W.sp); mv.dmg = +(mv.dmg * W_DMG[W.r]).toFixed(2); mv.weapon = W.id; return mv; }
+  const weaponStatText = (W) => Object.keys(W.st).map((k) => '+' + W.st[k] + ' ' + k[0].toUpperCase() + k.slice(1)).join(', ');
+  // a drop after a win: 30% normally, +20% on a Tough path, always on a boss win; 70/25/5 rarity (Tough/boss: Rare or better)
+  function weaponDrop(c, rnd, opts) {
+    opts = opts || {};
+    if (!opts.boss && rnd() >= (opts.tough ? 0.5 : 0.3)) return null;
+    const x = rnd(), r = opts.boss || opts.tough ? (x < 0.8 ? 'R' : 'L') : x < 0.7 ? 'C' : x < 0.95 ? 'R' : 'L';
+    const have = [c.weapon].concat(c.bag || []), pool = WEAPONS.filter((w) => w.r === r && have.indexOf(w.id) < 0);
+    return pool.length ? pool[Math.floor(rnd() * pool.length)].id : null;
+  }
+  const starterWeapons = () => WEAPONS.filter((w) => w.r === 'C');
   // learnable moves: light/heavy/special of every roster fighter (not the boss)
   const MOVES = [];
   for (let i = 0; i < Sim.BOSS_IDX; i++) ['light', 'heavy', 'sp'].forEach((k) => MOVES.push({ id: R[i].id + ':' + k, from: i, k, name: R[i][k].name || (k === 'light' ? R[i].name.split(' ')[0] + "'s jab" : R[i].name.split(' ')[0] + "'s heavy") }));
@@ -70,14 +105,14 @@
   }
   function pickN(arr, n, rnd) { const a = arr.slice(), out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return out; }
   // opponents scale with the champion's own stat budget and the streak; every 10th fight is the boss
-  const STYLE_ADJ = { necro: 1.14, warlord: 1.14, brawler: 0.8, beast: 0.83, boxer: 0.88, kicker: 0.97, blade: 0.96, ninja: 0.99, grappler: 1.02, archer: 1.03, mage: 1.03, summoner: 1.08, storm: 1.06, staff: 1.12 };
+  const STYLE_ADJ = { brawler: 0.86, kicker: 0.97, grappler: 1.05, ninja: 0.93, beast: 0.78, boxer: 0.81, archer: 1, mage: 1.04, summoner: 1.21, staff: 1.25, blade: 0.92, storm: 1.11, sumo: 0.91, robot: 0.99, pirate: 1.1, luchador: 1.07, frost: 1.02, capoeira: 1.09, drunken: 1.03, wrangler: 1.14, necro: 1.17, warlord: 1.17 };
   const statTotal = (st) => STAT_KEYS.reduce((t, k) => t + st[k], 0);
   function nextOpponent(c, rnd, tierMul) {
     const n = c.wins + 1, boss = n % 10 === 0;
     const idx = boss ? Sim.BOSS_IDX : Math.floor(rnd() * Sim.BOSS_IDX);
     const ratio = statTotal(c.stats) / statTotal(R[idx].stats);
     // per-style handicap so every style gets a similar opening fight (measured with 1,440 sims per style)
-    const adj = STYLE_ADJ[c.style] || 1;
+    const adj = (STYLE_ADJ[c.style] || 1) * (c.weapon && WEAPON[c.weapon] ? W_OPP[WEAPON[c.weapon].r] : 1);
     return { idx, mult: +(ratio * adj * (0.9 + 0.05 * c.wins) * (boss ? 0.97 : 1) * (tierMul || 1) * (c.dojo ? 1.12 : 1)).toFixed(3), boss };
   }
   function oppDef(o) {
@@ -150,5 +185,5 @@
   ];
   const startBonus = (lg) => (lg.stat3 ? 3 : lg.stat2 ? 2 : lg.stat1 ? 1 : 0);
   const rerollsOf = (lg) => (lg.reroll3 ? 3 : lg.reroll2 ? 2 : lg.reroll1 ? 1 : 0);
-  window.BBChamp = { SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
+  window.BBChamp = { WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
 })();
