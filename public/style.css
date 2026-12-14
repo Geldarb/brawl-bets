@@ -147,7 +147,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .meter em{position:absolute;top:-1px;font-size:8px;font-style:normal;font-weight:900;color:#fff;opacity:.85;line-height:11px;padding:0 4px}
 .left .meter em{left:0}.right .meter em{right:0}
 .meter.mana div{background:linear-gradient(90deg,#6a5aff,#c98bff)}
-.meter.full div{animation:glow .5s infinite alternate}
+.meter.full div{filter:brightness(1.45)}
 @keyframes glow{to{filter:brightness(1.6)}}
 .flash{position:absolute;inset:0;opacity:0;pointer-events:none}
 .flash.show{animation:flash .35s ease-out}
@@ -324,3 +324,7 @@ body.fvfmode .cards,body.fvfmode #pickHint,body.fvfmode #betInfoBtn,body.fvfmode
 .epop{position:absolute;bottom:18%;display:flex;flex-direction:column;align-items:center;animation:epop 2.6s ease-out forwards;max-width:60%}
 .epop b{font-size:34px;line-height:1.1;text-shadow:0 2px 6px #000}.epop.txt b{font-size:15px;background:#fff;color:#222;padding:4px 10px;border-radius:12px;text-shadow:none;word-break:break-word}.epop small{font-size:11px;color:#fff;text-shadow:0 1px 3px #000}
 @keyframes epop{0%{transform:translateY(20px) scale(.6);opacity:0}12%{transform:translateY(0) scale(1.1);opacity:1}80%{opacity:1}100%{transform:translateY(-120px) scale(1);opacity:0}}
+/* v0.7.1 */
+.ffbtn{white-space:nowrap}
+.ffbtn.hostctl::before{content:'HOST';display:block;font-size:10px;line-height:1;letter-spacing:1px;opacity:.75}
+.rerollrow{display:flex;justify-content:center;margin:8px 0 2px}.rerollrow .smallbtn{min-height:44px;padding:0 22px}.row-foot:empty{display:none}

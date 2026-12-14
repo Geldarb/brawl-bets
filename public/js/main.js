@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.7';
+  const VERSION = '0.7.1';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -272,8 +272,25 @@
   let mpSteps = 0, mpLastCount = -1;
   let match = null, bet = null, speed = 1, acc = 0, lastT = 0, prev = null, disp = [null, null], cam = null, fx = [], shake = { t: 0, amp: 0 }, overT = 0, resolved = false, bubbles = [], markers = [];
   let cssW = 0, cssH = 0, dpr = 1;
+  // v0.7.1: auto quality. The fight canvas is drawn at up to 2.5x pixel density; on slower phones painting that many
+  // pixels every frame is what drags the frame rate down. If FPS stays under ~45 for about a second, step the
+  // resolution down (never below 1x). The chosen level is kept for the session so fights don't flip back and forth.
+  const Q_STEPS = [2.5, 2, 1.5, 1.25, 1];
+  let qCap = 2.5; try { qCap = +sessionStorage.getItem('bb.qcap') || 2.5; } catch (e) { /* ignore */ }
+  let qAvg = 1 / 60, qLowT = 0, qWarm = 0;
+  function qualityTick(dt) {
+    if (dt <= 0 || dt > 0.25) return;
+    qAvg += (dt - qAvg) * 0.08;
+    if (qWarm < 1.5) { qWarm += dt; return; }
+    if (qAvg > 1 / 45) qLowT += dt; else qLowT = 0;
+    if (qLowT > 1) {
+      const cur = Math.min(dpr, qCap), nx = Q_STEPS.find((q) => q < cur - 0.01);
+      qLowT = 0; qWarm = 0; qAvg = 1 / 60;
+      if (nx) { qCap = nx; try { sessionStorage.setItem('bb.qcap', String(qCap)); } catch (e) { /* ignore */ } resize(); }
+    }
+  }
   function resize() {
-    const r = $('stage').getBoundingClientRect(); dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const r = $('stage').getBoundingClientRect(); dpr = Math.min(2.5, window.devicePixelRatio || 1, qCap);
     cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
     cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
   }
@@ -294,7 +311,7 @@
     lastT = performance.now();
   }
   function snap(m) { return m.f.map((f) => ({ x: f.x, y: f.y })); }
-  function updateFF() { const b = $('ffBtn'); b.textContent = (bet && bet.mp && !isHost() ? 'Host: ' : '') + (speed === 1 ? '▶ ' : '▶▶ ') + speed + 'x'; b.className = 'ffbtn' + (speed > 1 ? ' x' + speed : ''); }
+  function updateFF() { const b = $('ffBtn'); b.textContent = (speed === 1 ? '▶ ' : '▶▶ ') + speed + 'x'; b.className = 'ffbtn' + (speed > 1 ? ' x' + speed : '') + (bet && bet.mp && !isHost() ? ' hostctl' : ''); }
   let mpPendSpeed = null; // host's last requested speed, so quick double taps step 1x -> 2x -> 4x before the server echoes back
   $('ffBtn').onclick = () => { const cur = bet && bet.mp && mpPendSpeed ? mpPendSpeed : speed, nx = cur === 1 ? 2 : cur === 2 ? 4 : 1; if (bet && bet.mp) { if (isHost()) { mpPendSpeed = nx; mpSendSpeed(nx); } return; } speed = nx; updateFF(); };
   function announce(text, cls) { const a = $('announce'); a.innerHTML = '<span>' + text + '</span>'; a.className = 'announce ' + (cls || ''); void a.offsetWidth; a.classList.add('show'); }
@@ -364,6 +381,7 @@
     }
     if (match.phase === 'over') { overT += dt; if (overT > 1.8 && !resolved) finishFight(); }
     const alpha = match.phase === 'over' ? 1 : Math.min(1, acc);
+    qualityTick(dt);
     render(dt, alpha, now / 1000);
     updateHud();
   }
@@ -379,11 +397,11 @@
         const g = ctx.createRadialGradient(sx, cy, 8, sx, cy, 120 * s); g.addColorStop(0, 'rgba(255,120,30,0.35)'); g.addColorStop(1, 'rgba(255,60,0,0)'); ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 6); ctx.fillStyle = g; ctx.fillRect(sx - 130 * s, cy - 130 * s, 260 * s, 260 * s); }
     } else {
       if (pk.doubleSpecial) { for (let k = 0; k < 2; k++) { const a = t * 3 + k * Math.PI, x = sx + Math.cos(a) * 58 * s, y = cy - 20 * s + Math.sin(a) * 16 * s; const g = ctx.createRadialGradient(x, y, 1, x, y, 14 * s); g.addColorStop(0, '#fff'); g.addColorStop(0.4, k ? '#ff4fd8' : '#4fd8ff'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.95; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14 * s, 0, T); ctx.fill(); } }
-      if (pk.chain) { const st = Math.floor(t * 8); ctx.strokeStyle = '#bfe9ff'; ctx.shadowColor = '#4fc3ff'; ctx.shadowBlur = 10; ctx.lineWidth = 2.2 * s; ctx.globalAlpha = 0.85;
-        for (let k = 0; k < 2; k++) { const a0 = st * 1.7 + k * 3.1; let x = sx + Math.cos(a0) * 40 * s, y = cy + Math.sin(a0) * 70 * s; ctx.beginPath(); ctx.moveTo(x, y); for (let j = 1; j <= 4; j++) { x += Math.sin(st * 3.3 + j * 5 + k) * 16 * s; y += 13 * s * (k ? 1 : -1); ctx.lineTo(x, y); } ctx.stroke(); } }
-      if (pk.glassCannon) { ctx.strokeStyle = '#d6f6ff'; ctx.shadowColor = '#7fe3ff'; ctx.shadowBlur = 8; ctx.lineWidth = 1.6 * s; ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 5);
-        [[-18, -40, -8, -70, -20, -95], [14, -60, 24, -85, 10, -110], [-4, -120, 8, -140, -6, -160]].forEach((c) => { ctx.beginPath(); ctx.moveTo(sx + c[0] * s, sy + c[1] * s); ctx.lineTo(sx + c[2] * s, sy + c[3] * s); ctx.lineTo(sx + c[4] * s, sy + c[5] * s); ctx.stroke(); }); }
-      if (pk.revive) { const used = f.revUsed, y = sy - 205 * s; ctx.globalAlpha = used ? 0.95 : 0.6; ctx.strokeStyle = used ? '#fff3a0' : '#ffd84a'; ctx.shadowColor = '#ffe680'; ctx.shadowBlur = used ? 16 : 8; ctx.lineWidth = 3.5 * s; ctx.beginPath(); ctx.ellipse(sx, y + Math.sin(t * 3) * 3 * s, 24 * s, 7 * s, 0, 0, T); ctx.stroke();
+      if (pk.chain) { const st = Math.floor(t * 8); ctx.strokeStyle = '#bfe9ff'; ctx.lineWidth = 2.2 * s; ctx.globalAlpha = 0.85;
+        for (let k = 0; k < 2; k++) { const a0 = st * 1.7 + k * 3.1; let x = sx + Math.cos(a0) * 40 * s, y = cy + Math.sin(a0) * 70 * s; ctx.beginPath(); ctx.moveTo(x, y); for (let j = 1; j <= 4; j++) { x += Math.sin(st * 3.3 + j * 5 + k) * 16 * s; y += 13 * s * (k ? 1 : -1); ctx.lineTo(x, y); } ctx.globalAlpha = 0.3; ctx.strokeStyle = '#4fc3ff'; ctx.lineWidth = 7 * s; ctx.stroke(); ctx.globalAlpha = 0.9; ctx.strokeStyle = '#eaf8ff'; ctx.lineWidth = 2.2 * s; ctx.stroke(); } }
+      if (pk.glassCannon) { ctx.strokeStyle = '#d6f6ff'; ctx.lineWidth = 1.6 * s; ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 5);
+        [[-18, -40, -8, -70, -20, -95], [14, -60, 24, -85, 10, -110], [-4, -120, 8, -140, -6, -160]].forEach((c) => { ctx.beginPath(); ctx.moveTo(sx + c[0] * s, sy + c[1] * s); ctx.lineTo(sx + c[2] * s, sy + c[3] * s); ctx.lineTo(sx + c[4] * s, sy + c[5] * s); const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.35; ctx.strokeStyle = '#7fe3ff'; ctx.lineWidth = 5 * s; ctx.stroke(); ctx.globalAlpha = a0; ctx.strokeStyle = '#eafcff'; ctx.lineWidth = 1.6 * s; ctx.stroke(); }); }
+      if (pk.revive) { const used = f.revUsed, y = sy - 205 * s; ctx.globalAlpha = used ? 0.95 : 0.6; ctx.strokeStyle = used ? '#fff3a0' : '#ffd84a'; ctx.lineWidth = 3.5 * s; ctx.beginPath(); ctx.ellipse(sx, y + Math.sin(t * 3) * 3 * s, 24 * s, 7 * s, 0, 0, T); const ha = ctx.globalAlpha; ctx.globalAlpha = ha * 0.35; ctx.lineWidth = (used ? 10 : 8) * s; ctx.stroke(); ctx.globalAlpha = ha; ctx.lineWidth = 3.5 * s; ctx.stroke();
         if (used) { ctx.fillStyle = 'rgba(255,248,210,0.45)'; for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sx + d * 12 * s, cy - 30 * s); ctx.quadraticCurveTo(sx + d * (70 + Math.sin(t * 4) * 8) * s, cy - 90 * s, sx + d * 85 * s, cy - 20 * s); ctx.quadraticCurveTo(sx + d * 50 * s, cy - 20 * s, sx + d * 12 * s, cy); ctx.fill(); } } }
     }
     ctx.restore();
@@ -521,17 +539,19 @@
   }
 
   const hudTrail = [1, 1];
+  const hudLast = {};
   function updateHud() {
     match.f.forEach((f, i) => {
       const pct = Math.max(0, f.hp) / f.maxHp;
       hudTrail[i] = Math.max(pct, hudTrail[i] - 0.006 * speed);
       if (match.phase === 'intro') hudTrail[i] = pct;
       const L = i === 0 ? 'A' : 'B';
-      $('hp' + L).style.width = (pct * 100).toFixed(1) + '%';
-      $('trail' + L).style.width = (hudTrail[i] * 100).toFixed(1) + '%';
-      $('meter' + L).style.width = f.meter.toFixed(0) + '%';
-      $('meter' + L).parentElement.classList.toggle('full', f.meter >= 100);
-      $('pips' + L).innerHTML = '<i class="' + (f.wins >= 1 ? 'on' : '') + '"></i><i class="' + (f.wins >= 2 ? 'on' : '') + '"></i>';
+      const hw = (pct * 100).toFixed(1) + '%', tw = (hudTrail[i] * 100).toFixed(1) + '%', mw = f.meter.toFixed(0) + '%', full = f.meter >= 100;
+      if (hudLast['h' + L] !== hw) { hudLast['h' + L] = hw; $('hp' + L).style.width = hw; }
+      if (hudLast['t' + L] !== tw) { hudLast['t' + L] = tw; $('trail' + L).style.width = tw; }
+      if (hudLast['m' + L] !== mw) { hudLast['m' + L] = mw; $('meter' + L).style.width = mw; }
+      if (hudLast['f' + L] !== full) { hudLast['f' + L] = full; $('meter' + L).parentElement.classList.toggle('full', full); }
+      if (hudLast['p' + L] !== f.wins) { hudLast['p' + L] = f.wins; $('pips' + L).innerHTML = '<i class="' + (f.wins >= 1 ? 'on' : '') + '"></i><i class="' + (f.wins >= 2 ? 'on' : '') + '"></i>'; }
     });
     const left = Math.max(0, Math.ceil((Sim.ROUND_TICKS - match.clock) / 60));
     const tEl = $('timer'); tEl.textContent = left; tEl.classList.toggle('low', left <= 5);
@@ -1421,6 +1441,6 @@
   else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
   else if (migrateNote) showMsg('Welcome to v0.7!', migrateNote, 'Nice!');
   else checkBroke();
-  window.__BB = { get ufWin() { return ufWin; }, get ufView() { return ufView; }, openUf, renderUf, U, get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
+  window.__BB = { get ufWin() { return ufWin; }, get ufView() { return ufView; }, openUf, renderUf, U, get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, quality: () => ({ dpr, qCap }), save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
   requestAnimationFrame((t) => { lastT = t; frame(t); });
 })();

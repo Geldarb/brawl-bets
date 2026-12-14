@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIM_VERSION = 5;
+  const SIM_VERSION = 6;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
   const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
@@ -149,8 +149,8 @@
       sp: S('grab', 'Moonsault Slam', '#ff3d6a'),
       look: { skin: '#c98a5a', hair: '#111', hairStyle: 'mask', hat: '#d93030', band: '#ffd23d', top: 'skin', sleeve: 'skin', pants: '#d93030', shin: '#ffd23d', feet: '#d93030', glove: '#c98a5a', belt: '#ffd23d', build: 1.05, height: 1, cape: '#ffd23d' } },
     { id: 'frostine', name: 'Frostine Vale', title: 'Glacier Sorceress', style: 'magic', magic: true, blurb: 'Freezes the air with frost darts and buries foes in a hailstorm.',
-      stats: { power: 6, speed: 5, defence: 5, hp: 5, special: 9 }, aggr: 0.52,
-      light: PR({ name: 'Frost Dart', anim: 'cast', proj: 'ice', dmg: 4.5, speed: 11 }), heavy: PR({ name: 'Glacier Shard', anim: 'cast', proj: 'ice', dmg: 9, speed: 8, startup: 16, recovery: 22, size: 38 }),
+      stats: { power: 5, speed: 6.5, defence: 5, hp: 5, special: 9 }, aggr: 0.52,
+      light: PR({ name: 'Frost Dart', anim: 'cast', proj: 'ice', dmg: 4.5, speed: 11 , stun: 10 , knock: 4 }), heavy: PR({ name: 'Glacier Shard', anim: 'cast', proj: 'ice', dmg: 9, speed: 8, startup: 16, recovery: 22, size: 38 , stun: 10 , knock: 4 }),
       sp: S('volley', 'Hailstorm', '#8fe6ff'),
       look: { skin: '#f4e4f0', hair: '#e8f6ff', hairStyle: 'ponytail', top: '#3a8ad8', sleeve: '#bfe8ff', pants: '#3a8ad8', shin: '#3a8ad8', feet: '#1a3a6a', glove: '#bfe8ff', belt: '#ffffff', band: null, build: 0.86, height: 1, robe: '#3a8ad8', weapon: 'wand', aura: '#8fe6ff' } },
     { id: 'bento', name: 'Bento Ginga', title: 'Capoeira Spinner', blurb: 'Never stops moving. Cartwheels in with a crescent-kick rush.',

@@ -225,7 +225,7 @@
     const hd = dir(pose.lean + pose.head);
     const head = [neck[0] + hd[0] * (HR + 2), neck[1] - hd[1] * (HR + 2)];
     drawHead(ctx, def, head, HR, pose.lean + pose.head, time);
-    if (lk.weapon && lk.weapon !== 'blades') { if (lk.wglow) { ctx.save(); ctx.shadowColor = lk.wglow; ctx.shadowBlur = 14 + 6 * Math.sin((time || 0) * 5); } drawWeapon(ctx, lk.weapon, aFe, aFa, b, false, time); if (lk.wglow) ctx.restore(); }
+    if (lk.weapon && lk.weapon !== 'blades') { if (lk.wglow && aFe && aFa && isFinite(aFe[0] + aFe[1] + aFa[0] + aFa[1])) { ctx.save(); const gr = 34 * b * (1.25 + 0.12 * Math.sin((time || 0) * 5)), gx = (aFe[0] + aFa[0]) / 2 + (aFa[0] - aFe[0]) * 0.9, gy = (aFe[1] + aFa[1]) / 2 + (aFa[1] - aFe[1]) * 0.9; const gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr); gg.addColorStop(0, lk.wglow + 'aa'); gg.addColorStop(1, lk.wglow + '00'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill(); } drawWeapon(ctx, lk.weapon, aFe, aFa, b, false, time); if (lk.wglow) ctx.restore(); }
     drawArm(aFj, aFe, false);
     if (lk.weapon === 'blades') drawWeapon(ctx, 'blade', aFe, aFa, b, false);
     return { head, hip, handF: aFe, footF: lFe };
