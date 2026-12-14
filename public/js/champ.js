@@ -43,9 +43,11 @@
     const perks = {}; (c.perks || []).forEach((p) => { perks[p] = true; });
     return { id: 'champ', idx: -1, name: c.name, title: STYLES.find((s) => s.k === c.style).n, style: base.style, magic: base.magic, behave: c.behave,
       aggr: c.behave === 'aggressive' ? 0.85 : c.behave === 'defensive' ? 0.45 : base.aggr, stats, light: base.light, heavy: base.heavy,
-      extra: (c.moves || []).map(moveOf).concat(W ? [weaponMove(W)] : []), perks, look: lookOf(c), sp: c.sig ? sigMove(c.sig) : base.sp };
+      extra: (c.moves || []).map(moveOf).concat(W ? [weaponMove(W)] : []), perks, wp: W ? wpOf(W) : undefined, look: lookOf(c), sp: c.sig ? sigMove(c.sig) : base.sp };
   }
   // ---- v0.7 weapons: stats, a new look and a unique special (a cooldown move), in three rarities ----
+  // v0.8: every weapon has its own perks (more and stronger at higher rarity). spd = walk speed, crit = crit chance (x1.6), ls = lifesteal, reach = melee reach, brk = armour break (blocked hits hurt more), stn = extra hit-stun
+  const W_PERKS = {"oak_staff": {"stn": 0.15}, "iron_hammer": {"brk": 0.06}, "hunting_bow": {"crit": 0.08}, "twin_daggers": {"spd": 0.1}, "apprentice_wand": {"reach": 14}, "boarding_cutlass": {"ls": 0.08}, "storm_spear": {"reach": 16, "stn": 0.2}, "frost_scythe": {"ls": 0.1, "spd": 0.08}, "titan_maul": {"brk": 0.1, "stn": 0.25}, "gale_bow": {"crit": 0.12, "spd": 0.1}, "dragon_fangs": {"spd": 0.15, "crit": 0.15, "ls": 0.08}, "sun_staff": {"reach": 20, "stn": 0.3, "brk": 0.12}, "void_scythe": {"ls": 0.15, "crit": 0.12, "brk": 0.1}, "thunder_hammer": {"brk": 0.15, "stn": 0.35, "crit": 0.1}};
   const WEAPONS = [
     ['oak_staff', 'Oak Staff', 'C', 'staff', { defence: 1 }, ['stun', 'wind', 'slam', 'Timber Slam']],
     ['iron_hammer', 'Iron Hammer', 'C', 'hammer', { power: 1 }, ['big', 'fire', 'slam', 'Anvil Drop']],
@@ -61,11 +63,18 @@
     ['sun_staff', 'Staff of the Sun', 'L', 'staff', { defence: 2, special: 2 }, ['big', 'fire', 'beam', 'Solar Flare']],
     ['void_scythe', 'Void Scythe', 'L', 'scythe', { power: 2, special: 2 }, ['lifesteal', 'shadow', 'rain', 'Void Harvest']],
     ['thunder_hammer', 'Thundergod Hammer', 'L', 'hammer', { power: 3, hp: 1 }, ['stun', 'lightning', 'rain', 'Heaven Splitter']],
-  ].map(([id, name, r, look, st, sp]) => ({ id, name, r, look, st, sp: { effect: sp[0], element: sp[1], anim: sp[2], name: sp[3] } }));
+  ].map(([id, name, r, look, st, sp]) => ({ id, name, r, look, st, sp: { effect: sp[0], element: sp[1], anim: sp[2], name: sp[3] }, pk: W_PERKS[id] || {} }));
   const WEAPON = {}; WEAPONS.forEach((w) => { WEAPON[w.id] = w; });
-  const W_DMG = { C: 0.45, R: 0.6, L: 0.75 };
-  const W_OPP = { C: 1.06, R: 1.08, L: 1.1 }; // opponents scale a little with your weapon so openers stay ~55-75% // weapon specials are cooldown moves on top of your super, so they hit softer
+  // weapon damage scales with rarity: Rare +25% and Legendary +50% over Common, on the weapon special and on every normal hit
+  const W_DMG = { C: 0.45, R: 0.5625, L: 0.675 }, W_HIT = { C: 0.08, R: 0.10, L: 0.12 };
+  const wpOf = (W) => Object.assign({ dmg: 1 + W_HIT[W.r] }, W.pk);
+  const W_OPP_ID = {"oak_staff": 1.111, "iron_hammer": 1.111, "hunting_bow": 1.142, "twin_daggers": 1.127, "apprentice_wand": 1.158, "boarding_cutlass": 1.142, "storm_spear": 1.252, "frost_scythe": 1.08, "titan_maul": 1.158, "gale_bow": 1.127, "dragon_fangs": 1.345, "sun_staff": 1.283, "void_scythe": 1.189, "thunder_hammer": 1.252}; // per-weapon opponent scaling, tuned so the opener with each weapon lands around 66% (Common), 74% (Rare), 80% (Legendary)
+  const W_OPP = { C: 1.13, R: 1.15, L: 1.27 }; // opponents scale a little with your weapon so openers stay ~55-75% // weapon specials are cooldown moves on top of your super, so they hit softer
   function weaponMove(W) { const mv = sigMove(W.sp); mv.dmg = +(mv.dmg * W_DMG[W.r]).toFixed(2); mv.weapon = W.id; return mv; }
+  const PK_TXT = { spd: (v) => ['💨', 'Swift', '+' + Math.round(v * 100) + '% walk speed'], crit: (v) => ['🎯', 'Keen edge', Math.round(v * 100) + '% crit chance (×1.6)'], ls: (v) => ['🩸', 'Leech', 'heal ' + Math.round(v * 100) + '% of damage dealt'],
+    reach: (v) => ['📏', 'Long reach', '+' + v + ' melee reach'], brk: (v) => ['🛡', 'Armour break', 'blocked hits do +' + Math.round(v * 100) + '% more'], stn: (v) => ['💫', 'Stagger', '+' + Math.round(v * 100) + '% hit-stun'] };
+  const weaponPerks = (W) => Object.keys(W.pk).map((k) => PK_TXT[k](W.pk[k]));
+  const weaponInfo = (W) => ({ hit: Math.round(W_HIT[W.r] * 100), sp: Math.round(W_DMG[W.r] / W_DMG.C * 100), perks: weaponPerks(W), opp: Math.round((W_OPP[W.r] - 1) * 100) });
   const weaponStatText = (W) => Object.keys(W.st).map((k) => '+' + W.st[k] + ' ' + k[0].toUpperCase() + k.slice(1)).join(', ');
   // a drop after a win: 30% normally, +20% on a Tough path, always on a boss win; 70/25/5 rarity (Tough/boss: Rare or better)
   function weaponDrop(c, rnd, opts) {
@@ -112,7 +121,7 @@
     const idx = boss ? Sim.BOSS_IDX : Math.floor(rnd() * Sim.BOSS_IDX);
     const ratio = statTotal(c.stats) / statTotal(R[idx].stats);
     // per-style handicap so every style gets a similar opening fight (measured with 1,440 sims per style)
-    const adj = (STYLE_ADJ[c.style] || 1) * (c.weapon && WEAPON[c.weapon] ? W_OPP[WEAPON[c.weapon].r] : 1);
+    const adj = (STYLE_ADJ[c.style] || 1) * (c.weapon && WEAPON[c.weapon] ? (W_OPP_ID[c.weapon] || W_OPP[WEAPON[c.weapon].r]) : 1);
     return { idx, mult: +(ratio * adj * (0.9 + 0.05 * c.wins) * (boss ? 0.97 : 1) * (tierMul || 1) * (c.dojo ? 1.12 : 1)).toFixed(3), boss };
   }
   function oppDef(o) {
@@ -185,5 +194,5 @@
   ];
   const startBonus = (lg) => (lg.stat3 ? 3 : lg.stat2 ? 2 : lg.stat1 ? 1 : 0);
   const rerollsOf = (lg) => (lg.reroll3 ? 3 : lg.reroll2 ? 2 : lg.reroll1 ? 1 : 0);
-  window.BBChamp = { WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
+  window.BBChamp = { WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, weaponInfo, wpOf, W_HIT, W_DMG, W_OPP, W_OPP_ID, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
 })();

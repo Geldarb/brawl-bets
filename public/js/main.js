@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.7.1';
+  const VERSION = '0.8';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -610,9 +610,9 @@
       row('🥊', 'Ultimate Fighter: brain', '#ff9a2a', 'Your sliders and battle plan really drive the fight AI.', ['<b>Aggressive slider</b>: aggression 0.25 (all the way defensive) to 1.05 (all the way aggressive). Roster fighters sit between 0.5 and 0.75', '<b>Close ↔ Far</b>: far fighters back off and wait; ranged styles past 62% fight at range, below 38% they rush in', '<b>Safe ↔ Risky</b>: up to ±8% block chance, risky throws up to 40% more heavies and jump-ins', '<b>Battle plan</b>: rules are checked at every decision. Defensive −0.4 aggression +15% block; Aggressive +0.4; Rush in / Keep away override the Far slider']) +
       row('🐯', 'Stances', '#ff9a2a', 'Speed, guard and damage trade-offs.', Object.values(window.BBUF.STANCES).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.d)) +
       row('🧠', 'Personality & tactics', '#ff9a2a', 'Small quirks, never a fixed result.', Object.values(window.BBUF.PERS).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.quirk).concat(['<b>Pre-fight tactic</b>: the right counter to the foe\'s style gives +3.5% damage and −3% damage taken (+60% for a Tactician). The win chance updates to show it'])) +
-      row('🏋', 'Career, camp & wear', '#ff9a2a', 'Real-time training, gentle injuries.', ['Win: +2 stat points, coins, climb the rankings. Lose: +5 coins, drop 3–5 places. The career never ends', 'Quick session 30 s, 30 coins: +1 stat. Rest day 2 min, free: clears fatigue and injury. 8-hour camp, 150 coins: +4 points and a full heal', 'Fatigue: +1 per fight (max 3), each level −1 Speed and −1 Power, fades 1 level per 30 min', 'Injury: 8% after a loss, 3% after a win, −2 to one stat until you rest', 'Caps keep the fight engine stable: Speed ' + window.BBUF.CAPS.speed + ', Defence ' + window.BBUF.CAPS.defence + ', Special ' + window.BBUF.CAPS.special + '. Power and HP grow forever', 'Style evolution at ' + window.BBUF.EVO_AT.join(' and ') + ' wins: pick one of two advanced versions']) +
-      row('🏟', 'Gym upgrades', '#ff9a2a', 'One-off coin upgrades for the training camp. Kept for every fighter you make.', window.BBUF.GYM.map((g, i) => '<b>' + g.icon + ' ' + g.n + '</b>' + (g.price ? ' (' + g.price + ' coins)' : ' (free)') + ': quick session ' + g.quickMs / 1000 + ' s for +' + g.quickGain + ', big camp ' + g.afkMs / 3600e3 + ' h for +' + g.afkPts + ' points')) +
-      row('🗡', 'Champion weapons', '#ffc21a', 'Pick one at the start of a run, win more as drops.', ['Each weapon adds stats, changes your look and brings its own special move (used on a cooldown, on top of your super)', 'Drops: 30% after a win, 50% on Tough paths (Rare or better), guaranteed on a boss (Rare or better). Otherwise Common 70% · Rare 25% · Legendary 5%', 'Weapon specials hit at ' + Math.round(45) + '% (Common), 60% (Rare) or 75% (Legendary) of a signature move\'s power', 'Carrying a weapon makes opponents a touch tougher (+6% to +10%) so fights stay close. Bag holds 4'].concat(C.WEAPONS.map((w) => '<b>' + w.name + '</b> <em class="rt r' + w.r + '">' + C.RARITY[w.r][0] + '</em>: ' + C.weaponStatText(w) + ' · ' + w.sp.name))) +
+      row('🏋', 'Career, camp & wear', '#ff9a2a', 'Real-time training, gentle injuries.', ['The ladder is ' + window.BBUF.RANKS + ' places long. Win: +1 place (rival win +3), a stat point every second win, coins. Lose: +5 coins, drop 1–2 places. Opponent stats are held under a ceiling that rises to 60 per stat at #1', 'Quick session 30 s, 30 coins: +1 stat. Rest day 2 min, free: clears fatigue and injury', 'Training camp, 10 min to 12 h, 25 coins an hour: about +5 stat points per hour (4h = +20, 8h = +40, better gyms earn more). Runs in real time while the app is closed, then you spend the points yourself. Training is how you climb', 'Fatigue: +1 per fight (max 3), each level −1 Speed and −1 Power, fades 1 level per 30 min', 'Injury: 8% after a loss, 3% after a win, −2 to one stat until you rest', 'Caps keep the fight engine stable: Speed ' + window.BBUF.CAPS.speed + ', Defence ' + window.BBUF.CAPS.defence + ', Special ' + window.BBUF.CAPS.special + '. Power and HP grow forever', 'Style evolution at ' + window.BBUF.EVO_AT.join(' and ') + ' wins: pick one of two advanced versions']) +
+      row('🏟', 'Gym upgrades', '#ff9a2a', 'One-off coin upgrades for the training camp. Kept for every fighter you make.', window.BBUF.GYM.map((g, i) => '<b>' + g.icon + ' ' + g.n + '</b>' + (g.price ? ' (' + g.price + ' coins)' : ' (free)') + ': quick session ' + g.quickMs / 1000 + ' s for +' + g.quickGain + ', camps earn ×' + g.hourMul + ' points per hour')) +
+      row('🗡', 'Champion weapons', '#ffc21a', 'Pick one at the start of a run, win more as drops.', ['Each weapon adds stats, changes your look and brings its own special move (used on a cooldown, on top of your super)', 'Drops: 30% after a win, 50% on Tough paths (Rare or better), guaranteed on a boss (Rare or better). Otherwise Common 70% · Rare 25% · Legendary 5%', 'Rarity scales damage: Rare +25% and Legendary +50% special power over Common, plus +8% / +10% / +12% damage on every normal hit', 'Perks: Common weapons have 1, Rare 2, Legendary 3, each different: Swift (walk speed), Keen edge (crit chance), Leech (lifesteal), Long reach, Armour break (blocked hits hurt more), Stagger (longer hit-stun). Each weapon shows its stats card when you pick, find or carry it', 'Carrying a weapon makes opponents tougher (more for Rare and Legendary) so fights stay close; your first fight stays around 55–75% to win. Bag holds 4'].concat(C.WEAPONS.map((w) => '<b>' + w.name + '</b> <em class="rt r' + w.r + '">' + C.RARITY[w.r][0] + '</em>: ' + C.weaponStatText(w) + ' · ' + w.sp.name + ' · ' + C.weaponInfo(w).perks.map((q) => q[1]).join(', ')))) +
       row('👥', 'Fighter vs Fighter', '#3d8bff', 'Room mode, bragging rights only. No coins change hands.', ['Bring your Ultimate Fighter or Champion. The server rolls one seed only once both are in, and both phones run the same fight', 'Builds are checked on arrival: unknown parts are swapped for defaults and stats are clamped to the mode caps. Fatigue, injuries and tactics are left out', 'Head-to-head record is kept per room and per opponent nickname']);
   }
   function openStatsInfo() { $('infoBody').innerHTML = statsInfoHtml(); $('infoModal').classList.add('show'); $('infoBody').scrollTop = 0; }
@@ -651,10 +651,27 @@
   function chips(group, opts, cur) { return '<div class="chiprow">' + opts.map((o) => '<button class="chip' + (o[0] === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>'; }
   function swatches(group, cols, cur) { return '<div class="swrow">' + cols.map((c) => '<button class="sw' + (c === cur ? ' sel' : '') + '" data-g="' + group + '" data-k="' + c + '" style="background:' + c + '"></button>').join('') + '</div>'; }
   function statRows(st, canAdd, canSub) {
-    return C.STAT_KEYS.map((k, i) => '<div class="cstat"><i style="color:' + STATS[i][2] + '">' + STATS[i][1] + '</i><div class="sb"><div style="width:' + Math.min(100, st[k] * 5) + '%;background:' + STATS[i][2] + '"></div></div><b>' + st[k] + '</b>' +
+    const mx = Math.max(20, ...C.STAT_KEYS.map((k) => st[k]));
+    return C.STAT_KEYS.map((k, i) => '<div class="cstat"><i style="color:' + STATS[i][2] + '">' + STATS[i][1] + '</i><div class="sb"><div style="width:' + Math.min(100, st[k] / mx * 100) + '%;background:' + STATS[i][2] + '"></div></div><b>' + st[k] + '</b>' +
       (canSub ? '<button class="pm" data-sub="' + k + '"' + (canSub(k) ? '' : ' disabled') + '>−</button>' : '') + (canAdd ? '<button class="pm" data-add="' + k + '"' + (canAdd(k) ? '' : ' disabled') + '>+</button>' : '') + '</div>').join('');
   }
   const perkTag = (p) => '<span class="pt r' + Sim.PERKS[p].r + '">' + Sim.PERKS[p].name + '</span>';
+  // v0.8 weapon stats card. cur = the weapon you hold now (for the compare line), opts.btns = extra buttons html, opts.pick = selectable (data-wpn)
+  function wCard(w, cur, opts) {
+    opts = opts || {}; const W = typeof w === 'string' ? C.WEAPON[w] : w, I = C.weaponInfo(W), mv = C.weaponMove(W);
+    const stats = Object.keys(W.st).map((k) => '<span class="wst">+' + W.st[k] + ' ' + k[0].toUpperCase() + k.slice(1) + '</span>').join('');
+    const perks = I.perks.map((p) => '<div class="wperk"><i>' + p[0] + '</i><b>' + p[1] + '</b><span>' + p[2] + '</span></div>').join('');
+    let cmp = '';
+    if (cur && C.WEAPON[cur] && C.WEAPON[cur].id !== W.id) {
+      const A = C.WEAPON[cur], J = C.weaponInfo(A), d = (n) => (n > 0 ? '+' : '') + n, bits = ['hit damage ' + d(I.hit - J.hit) + '%', 'special power ' + d(I.sp - J.sp) + '%'];
+      const mine = A.pk, theirs = W.pk; Object.keys(theirs).forEach((k) => { if (!mine[k]) bits.push('<b class="up">+' + C.weaponInfo(W).perks[Object.keys(W.pk).indexOf(k)][1] + '</b>'); else if (theirs[k] !== mine[k]) bits.push(C.weaponInfo(W).perks[Object.keys(W.pk).indexOf(k)][1] + ' ' + (theirs[k] > mine[k] ? 'stronger' : 'weaker')); });
+      Object.keys(mine).forEach((k) => { if (!theirs[k]) bits.push('<b class="dn">lose ' + J.perks[Object.keys(A.pk).indexOf(k)][1] + '</b>'); });
+      cmp = '<div class="wcmp">vs your ' + A.name + ': ' + bits.join(' · ') + '</div>';
+    }
+    return '<div class="wcard r' + W.r + (opts.sel ? ' sel' : '') + '"' + (opts.pick ? ' data-wpn="' + W.id + '"' : '') + '><div class="whead"><b>🗡 ' + W.name + '</b><em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em>' + (opts.tag ? '<small>' + opts.tag + '</small>' : '') + '</div>' +
+      '<div class="wstats">' + stats + '<span class="wst dm">⚔ +' + I.hit + '% hit damage</span></div>' +
+      '<div class="wsp">✨ <b>' + W.sp.name + '</b> · power ' + I.sp + '%' + (I.sp > 100 ? ' <small class="up">(' + (I.sp - 100) + '% more than Common)</small>' : ' <small>(base)</small>') + '</div>' + perks + cmp + (opts.btns || '') + '</div>';
+  }
   function renderChamp() {
     const el = $('champBody'); champWinTok++;
     if (champView === 'create') return renderCreate(el);
@@ -680,8 +697,8 @@
       '<label class="clab">Bottoms</label>' + chips('bottom', C.LOOK.bottom, L.bottom) +
       '<label class="clab">Main colour</label>' + swatches('main', C.COLOURS, L.main) +
       '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map((o) => '<button class="chip' + (L.acc[o[0]] ? ' sel' : '') + '" data-g="acc" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>' +
-      '<label class="clab">Starting weapon</label><div class="chiprow">' + C.starterWeapons().map((w) => '<button class="chip' + (d.weapon === w.id ? ' sel' : '') + '" data-wpn="' + w.id + '">' + w.name + '</button>').join('') + '</div>' +
-      (function () { const W = C.WEAPON[d.weapon]; return '<div class="cnote">' + C.weaponStatText(W) + ' · special: <b>' + W.sp.name + '</b>. Win fights for Rare and Legendary drops.</div>'; })() +
+      '<label class="clab">Starting weapon</label><div class="wlist">' + C.starterWeapons().map((w) => wCard(w, null, { pick: true, sel: d.weapon === w.id, tag: d.weapon === w.id ? 'picked' : '' })).join('') + '</div>' +
+      '<div class="cnote">Tap a card to pick. Win fights for Rare and Legendary drops: they hit harder (+25% / +50% special power) and carry more, stronger perks.</div>' +
       '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
       '<label class="clab">Stats <button class="infobtn" data-info="1">ℹ️ Stats info</button><span class="ptsleft' + (left ? '' : ' done') + '">' + left + ' points left</span></label>' +
       statRows(d.stats, (k) => left > 0, (k) => d.stats[k] > 3) +
@@ -776,7 +793,7 @@
     let h = '<div class="hubtop"><div class="cprev sm"><canvas id="champCv" width="220" height="220"></canvas></div><div class="hubinfo"><div class="streak">🔥 ' + c.wins + '<small> win streak</small></div><div class="cnote">Best ever: <b>' + Math.max(save.bestStreak || 0, c.wins) + '</b> · Earned: <b>' + (c.earned || 0) + '</b> coins</div><div class="cnote">' + def.title + ' · ' + C.BEHAVES.find((b) => b.k === c.behave).n + '</div></div></div>';
     h += '<button class="smallbtn wide kitbtn top" data-nav="kit">🎒 My perks &amp; moves (' + (c.perks.length + c.moves.length + 3) + ')</button>';
     h += '<button class="retirebtn" id="cRetire">🏳 Retire Champion <small>bank ' + C.lpFor(c.wins, true) + ' Legacy pts</small></button>';
-    if (c.weaponOffer && C.WEAPON[c.weaponOffer]) { const W = C.WEAPON[c.weaponOffer]; h += '<div class="upg wdrop r' + W.r + '"><div class="upgtitle">🗡 WEAPON DROP!</div><div class="kitrow r' + W.r + '"><div class="tx"><b>' + W.name + ' <em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em></b><span>' + C.weaponStatText(W) + ' · special: <b>' + W.sp.name + '</b>. ' + moveExplain(C.weaponMove(W), 'extra') + '</span></div></div>' +
+    if (c.weaponOffer && C.WEAPON[c.weaponOffer]) { const W = C.WEAPON[c.weaponOffer]; h += '<div class="upg wdrop r' + W.r + '"><div class="upgtitle">🗡 WEAPON DROP!</div>' + wCard(W, c.weapon) +
       '<div class="chiprow"><button class="chip sel" data-wdrop="equip">Equip it</button><button class="chip" data-wdrop="bag"' + (c.bag.length >= 4 ? ' disabled' : '') + '>Keep in bag (' + c.bag.length + '/4)</button><button class="chip" data-wdrop="drop">Discard</button></div></div>'; }
     else if (upg) h += upgradesHtml(c);
     if (!upg && c.event) h += eventHtml(c);
@@ -893,8 +910,7 @@
   function renderKit(el) {
     const c = save.champ, def = C.buildDef(c); $('champHead').textContent = '🎒 ' + c.name + '\'s kit';
     if (!Array.isArray(c.bag)) c.bag = [];
-    const wRow = (w, eq) => { const W = C.WEAPON[w]; return '<div class="kitrow r' + W.r + '"><div class="tx"><b>🗡 ' + W.name + ' <em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em>' + (eq ? ' <small>equipped</small>' : '') + '</b><span>' + C.weaponStatText(W) + ' · <b>' + W.sp.name + '</b>: ' + moveExplain(C.weaponMove(W), 'extra') + '</span></div><div class="kbtns">' +
-      (eq ? '<button class="discard" data-wuneq="1"' + (c.bag.length >= 4 ? ' disabled' : '') + '>To bag</button>' : '<button class="discard eq" data-weq="' + w + '">Equip</button>') + '<button class="discard" data-wdis="' + w + '">Discard</button></div></div>'; };
+    const wRow = (w, eq) => wCard(w, eq ? null : c.weapon, { tag: eq ? 'equipped' : '', btns: '<div class="chiprow">' + (eq ? '<button class="chip" data-wuneq="1"' + (c.bag.length >= 4 ? ' disabled' : '') + '>To bag</button>' : '<button class="chip sel" data-weq="' + w + '">Equip</button>') + '<button class="chip" data-wdis="' + w + '">Discard</button></div>' });
     const starter = (k, label) => '<div class="kitrow lock"><div class="tx"><b>' + (k === 'sp' && c.sig ? '🌟 ' : '') + def[k].name + ' <small>' + label + '</small></b><span>' + moveExplain(def[k], k === 'sp' && c.sig ? 'sig' : k) + '</span></div><span class="kitlock">🔒 Starter</span></div>';
     el.innerHTML = '<div class="cnote center big">Everything your champion carries. Starter moves are locked so you always have a basic attack.</div>' +
       '<label class="clab">Perks (' + c.perks.length + ')</label>' + (c.perks.length ? c.perks.map((p) => { const P = Sim.PERKS[p]; return '<div class="kitrow r' + P.r + '"><div class="tx"><b>' + P.name + ' <em class="rt r' + P.r + '">' + C.RARITY[P.r][0] + '</em></b><span>' + P.desc + '</span></div><button class="discard" data-dperk="' + p + '">Discard</button></div>'; }).join('') : '<div class="cnote">No perks yet.</div>') +
@@ -1232,7 +1248,8 @@
   if (save.uf === undefined) save.uf = null;
   if (!save.ufBoard) save.ufBoard = [];
   if (!save.ufBest) save.ufBest = { rank: 0, wins: 0, score: 0 };
-  let ufView = 'career', ufDraft = null, ufWin = null, ufTimer = null, ufQStat = 'power';
+  if (!save.ufL8) { save.ufL8 = 1; if (save.ufBest.rank) save.ufBest.rank = 0; if (save.uf && !save.uf.l8) { const m = U.migrate8(save.uf, Date.now(), Math.random); if (m) { ufBestUpdate(save.uf); migrateNote = 'The Ultimate Fighter ladder is now 200 places long and much steeper, with tougher opponents near the top. ' + esc(save.uf.name) + ' has been re-seeded from #' + m.from + ' to <b>#' + m.to + '</b> based on their stats. Train hard in the new camps, the climb takes days now.'; persist(); } } }
+  let ufView = 'career', ufDraft = null, ufWin = null, ufTimer = null, ufQStat = 'power', ufCampMode = 'long', ufMins = 240;
   const ufPose = { a: null, b: null };
   const fmtLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + 'h ' + String(m).padStart(2, '0') + 'm ' : m + ':') + String(x).padStart(2, '0') + (h ? 's' : ''); };
   function ufNewDraft() { const d = newDraft(); return { name: '', style: d.style, look: d.look, stats: { power: 5, speed: 5, defence: 5, hp: 5, special: 5 }, ag: 55, far: 40, risk: 50, rules: [{ if: 'hpLow', then: 'defensive' }, { if: 'manaFull', then: 'special' }], stance: 'tiger', pers: 'calm' }; }
@@ -1266,11 +1283,12 @@
   function renderUf() {
     const el = $('ufBody'); champWinTok++; clearInterval(ufTimer); $('ufCoins').textContent = save.coins;
     const c = save.uf;
-    if (c) { const fin = U.finishTrain(c, Date.now()); if (fin) { persist(); setTimeout(() => showMsg('Training complete! 🏋', fin.kind === 'quick' ? '+' + (fin.n || 1) + ' <b>' + fin.gain + '</b> and a little less tired.' : fin.kind === 'afk' ? 'Big camp done: <b>+' + fin.pts + ' stat points</b> to spend, fully rested and healed.' : 'Fully rested. Fatigue and injuries cleared.', 'Nice!'), 0); } }
+    if (c) { const fin = U.finishTrain(c, Date.now()); if (fin) { persist(); setTimeout(() => showMsg('Training complete! 🏋', fin.kind === 'quick' ? '+' + (fin.n || 1) + ' <b>' + fin.gain + '</b> and a little less tired.' : (fin.kind === 'afk' || fin.kind === 'long') ? 'Camp done' + (fin.mins ? ' after ' + (fin.mins >= 60 ? Math.floor(fin.mins / 60) + 'h ' + (fin.mins % 60 ? fin.mins % 60 + 'm' : '') : fin.mins + ' min') : '') + ': <b>+' + fin.pts + ' stat points</b> to spend, fully rested and healed.' : 'Fully rested. Fatigue and injuries cleared.', 'Nice!'), 0); } }
     if (!c && ufView !== 'create' && ufView !== 'board') ufView = 'create';
     if (ufView === 'create') return ufCreate(el);
     if (ufView === 'plan') return ufPlan(el);
     if (ufView === 'camp') return ufCamp(el);
+    if (ufView === 'me' || ufView === 'ladder') { (ufView === 'me' ? ufMe : ufLadder)(el); el.querySelectorAll('[data-ufnav]').forEach((b) => { b.onclick = () => openUf(b.dataset.ufnav); }); return; }
     if (ufView === 'board') return ufBoard(el);
     ufCareer(el);
   }
@@ -1308,7 +1326,7 @@
   const ufStatus = (c, now) => {
     const out = [], fat = U.fatigueOf(c, now);
     if (fat) out.push('<div class="ufst fat">😓 Fatigue ' + fat + '/3: −' + fat + ' Speed, −' + fat + ' Power. Fades 1 level every 30 min, or rest.</div>');
-    if (c.injury) out.push('<div class="ufst inj">🤕 Injured: −' + c.injury.amt + ' ' + c.injury.stat + ' until you rest or do the 8-hour camp.</div>');
+    if (c.injury) out.push('<div class="ufst inj">🤕 Injured: −' + c.injury.amt + ' ' + c.injury.stat + ' until you rest or finish a training camp.</div>');
     if (c.train) out.push('<div class="ufst trn">🏋 ' + U.CAMP[c.train.kind].n + ': <b id="ufCountS">' + fmtLeft(c.train.end - now) + '</b> left</div>');
     return out.join('');
   };
@@ -1316,8 +1334,8 @@
     const c = save.uf, now = Date.now(), od = U.oppDef(c.opp), tend = U.tendOf(od), T = U.TEND[tend], best = Object.keys(U.TACTICS).find((k) => U.TACTICS[k].beats === tend);
     const eff = U.capped(U.effStats(c, now)), ev = U.evoOptions(c), rv = c.rival, nextRival = 5 - (c.fights % 5);
     $('ufHead').textContent = '🥊 ' + c.name;
-    const winRank = U.rankAfter(c, c.opp, true, () => 0), loseRank = Math.min(100, c.rank + 3);
-    el.innerHTML = '<div class="ufhero"><canvas id="ufCv" width="220" height="240"></canvas><div class="ufhi"><div class="ufrank">#' + c.rank + '</div><div class="uftitle">' + U.evoTitle(c) + '</div>' +
+    const winRank = U.rankAfter(c, c.opp, true, () => 0), loseRank = Math.min(U.RANKS, c.rank + 2);
+    el.innerHTML = '<div class="ufhero"><canvas id="ufCv" width="220" height="240"></canvas><div class="ufhi"><div class="ufrank">#' + c.rank + '<small> / ' + U.RANKS + '</small></div><div class="uftitle">' + U.evoTitle(c) + '</div>' +
         '<div class="ufrec">' + c.wins + 'W – ' + c.losses + 'L' + (c.streak > 1 ? ' · 🔥' + c.streak : '') + '</div><div class="ufrec">Best #' + c.best + (c.defences ? ' · 👑 ' + c.defences + ' defences' : '') + '</div><div class="ufrec">Score <b>' + c.score + '</b></div>' +
         '<div class="ufrec small">' + U.STANCES[c.stance].icon + ' ' + U.STANCES[c.stance].n + ' · ' + U.PERS[c.pers].icon + ' ' + U.PERS[c.pers].n + '</div></div></div>' +
       ufStatus(c, now) +
@@ -1332,7 +1350,8 @@
         '<button class="bigbtn" id="ufFight"' + (c.train ? ' disabled' : '') + '>' + (c.train ? 'TRAINING…' : c.pending ? '▶ RESUME FIGHT' : 'FIGHT NOW!') + '</button>' +
         '<button class="smallbtn wide camp" id="ufCampBtn">🏋 Training camp first</button></div>' +
       '<div class="ufrival">🆚 Rival <b>' + esc(rv.name) + '</b> · #' + rv.rank + ' · you ' + rv.l + '–' + rv.w + ' · ' + (c.opp.rival ? 'this fight!' : 'next meeting in ' + nextRival + ' fight' + (nextRival > 1 ? 's' : '')) + '</div>' +
-      '<div class="hubfoot"><button class="smallbtn" data-ufnav="plan">🧠 Battle plan</button><button class="smallbtn" data-ufnav="board">🏆 Leaderboard</button><button class="smallbtn" data-info="1">ℹ️ Info</button></div>' +
+      '<button class="smallbtn wide mestats" data-ufnav="me">📋 My fighter\'s full stats</button>' +
+      '<div class="hubfoot"><button class="smallbtn" data-ufnav="plan">🧠 Battle plan</button><button class="smallbtn" data-ufnav="ladder">🪜 Ladder</button><button class="smallbtn" data-ufnav="board">🏆 Board</button><button class="smallbtn" data-info="1">ℹ️ Info</button></div>' +
       '<button class="smallbtn wide" id="ufRetire">🏳 End career &amp; start a new one</button>';
     el.querySelectorAll('[data-evo]').forEach((b) => { b.onclick = () => { c.evo.push(+b.dataset.evo); persist(); Au.fanfare(); ufKeep(() => renderUf()); }; });
     el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { if (c.pts <= 0) return; c.stats[b.dataset.add]++; c.pts--; persist(); ufKeep(() => renderUf()); }; });
@@ -1357,27 +1376,83 @@
     const c = save.uf, now = Date.now(); $('ufHead').textContent = '🏋 Training camp';
     if (c.train) {
       const k = U.CAMP[c.train.kind], tot = c.train.end - c.train.start, done = Math.min(1, (now - c.train.start) / tot);
-      el.innerHTML = '<div class="campnow"><div class="campic">' + k.icon + '</div><b>' + k.n + (c.train.stat ? ' · ' + c.train.stat : '') + '</b><div class="campcount" id="ufCount">' + fmtLeft(c.train.end - now) + '</div><div class="sb big"><div id="ufBar" style="width:' + Math.round(done * 100) + '%"></div></div>' +
+      el.innerHTML = '<div class="campnow"><div class="campic">' + k.icon + '</div><b>' + k.n + (c.train.stat ? ' · ' + c.train.stat : '') + '' + (c.train.mins ? ' · ' + (c.train.mins >= 60 ? Math.floor(c.train.mins / 60) + 'h' + (c.train.mins % 60 ? ' ' + c.train.mins % 60 + 'm' : '') : c.train.mins + ' min') + ' · +' + c.train.pts + ' pts' : '') + '</b><div class="campcount" id="ufCount">' + fmtLeft(c.train.end - now) + '</div><div class="sb big"><div id="ufBar" style="width:' + Math.round(done * 100) + '%"></div></div>' +
         '<div class="cnote center">Keeps running while the app is closed. Come back when the timer hits zero.</div></div>' +
         '<button class="bigbtn" data-ufnav="career">Back to career</button><button class="smallbtn wide" id="ufCancel">Cancel session (no refund)</button>';
       ufTimer = setInterval(() => { const t = c.train; if (!t || Date.now() >= t.end) { renderUf(); return; } $('ufCount').textContent = fmtLeft(t.end - Date.now()); $('ufBar').style.width = Math.round(((Date.now() - t.start) / (t.end - t.start)) * 100) + '%'; }, 1000);
       $('ufCancel').onclick = () => showMsg('Cancel training?', 'You won\'t get the coins back.', 'Cancel it', () => { c.train = null; persist(); renderUf(); }, 'Keep training');
     } else {
-      const tier = save.ufGym | 0, G = U.gymOf(tier), nx = U.GYM[tier + 1], hm = (ms) => ms >= 3600e3 ? Math.round(ms / 3600e3) + ' hours' : Math.round(ms / 1000) + ' sec';
-      const txt = { quick: { t: hm(G.quickMs), d: '+' + G.quickGain + ' to a stat of your choice, −1 fatigue' }, afk: { n: hm(G.afkMs).replace(' hours', '-hour') + ' camp', t: hm(G.afkMs), d: '+' + G.afkPts + ' stat points, clears fatigue and injury' } };
-      el.innerHTML = '<div class="campcard gym"><div class="campic">' + G.icon + '</div><div class="tx"><b>Your gym: ' + G.n + ' <small>tier ' + (tier + 1) + '/' + U.GYM.length + '</small></b><span>' +
-          (nx ? 'Next: <b>' + nx.icon + ' ' + nx.n + '</b>. Quick ' + hm(nx.quickMs) + ' for +' + nx.quickGain + ', big camp ' + hm(nx.afkMs) + ' for +' + nx.afkPts + ' points.' : 'Top-tier gym. Nothing left to buy!') + '</span></div>' +
+      const tier = save.ufGym | 0, G = U.gymOf(tier), nx = U.GYM[tier + 1];
+      const qs = (ms) => Math.round(ms / 1000) + ' sec', mul = (m) => '×' + (+m.toFixed(2));
+      const pre = [['q', '30s'], [60, '1h'], [240, '4h'], [480, '8h'], [720, '12h']];
+      el.innerHTML = '<div class="campcard gym"><div class="campic">' + G.icon + '</div><div class="tx"><b>Your gym: ' + G.n + ' <small>tier ' + (tier + 1) + '/' + U.GYM.length + '</small></b><span>' + qs(G.quickMs) + ' session +' + G.quickGain + ' · camps ' + mul(G.hourMul) + ' points/hour<br>' +
+          (nx ? 'Next: <b>' + nx.icon + ' ' + nx.n + '</b>: ' + qs(nx.quickMs) + ' for +' + nx.quickGain + ', camps ' + mul(nx.hourMul) + '.' : 'Top-tier gym. Nothing left to buy!') + '</span></div>' +
           (nx ? '<button class="bigbtn campgo" id="gymBuy"' + (save.coins < nx.price ? ' disabled' : '') + '>' + nx.price + ' 🪙</button>' : '') + '</div>' +
         '<div class="cnote center big">One session at a time. Real time, so it keeps going while the app is closed.</div>' +
-        Object.keys(U.CAMP).map((k) => { const s = Object.assign({}, U.CAMP[k], txt[k] || {}); return '<div class="campcard"><div class="campic">' + s.icon + '</div><div class="tx"><b>' + s.n + ' · ' + s.t + '</b><span>' + s.d + '</span>' +
-          (k === 'quick' ? '<div class="chiprow">' + C.STAT_KEYS.map((st) => '<button class="chip' + (ufQStat === st ? ' sel' : '') + '" data-qs="' + st + '"' + (U.CAPS[st] && c.stats[st] >= U.CAPS[st] ? ' disabled' : '') + '>' + st + '</button>').join('') + '</div>' : '') +
-          '</div><button class="bigbtn campgo" data-camp="' + k + '"' + (save.coins < s.cost ? ' disabled' : '') + '>' + (s.cost ? s.cost + ' 🪙' : 'Free') + '</button></div>'; }).join('') +
+        '<div class="campbox"><label class="clab">Training length</label><div class="chiprow campre">' + pre.map(([v, t]) => '<button class="chip' + ((v === 'q' && ufCampMode === 'quick') || (v !== 'q' && ufCampMode === 'long' && ufMins === v) ? ' sel' : '') + '" data-pre="' + v + '">' + t + '</button>').join('') + '</div>' +
+        (ufCampMode === 'long' ? '<div class="minrow"><input id="campMin" type="number" inputmode="numeric" min="' + U.CAMP_MIN + '" max="' + U.CAMP_MAX + '" value="' + ufMins + '"><span>minutes <small>(' + U.CAMP_MIN + ' to ' + U.CAMP_MAX + ', max 12 hours)</small></span></div>' :
+          '<div class="chiprow">' + C.STAT_KEYS.map((st) => '<button class="chip' + (ufQStat === st ? ' sel' : '') + '" data-qs="' + st + '"' + (U.CAPS[st] && c.stats[st] >= U.CAPS[st] ? ' disabled' : '') + '>' + st + '</button>').join('') + '</div>') +
+        '<div class="campprev" id="campPrev"></div><button class="bigbtn" id="campGo">START</button></div>' +
+        '<div class="campcard"><div class="campic">' + U.CAMP.rest.icon + '</div><div class="tx"><b>' + U.CAMP.rest.n + ' · ' + U.CAMP.rest.t + '</b><span>' + U.CAMP.rest.d + '</span></div><button class="bigbtn campgo" data-camp="rest">Free</button></div>' +
         '<button class="smallbtn wide" data-ufnav="career">← Back to career</button>';
+      const cur = () => ufCampMode === 'quick' ? { cost: U.CAMP.quick.cost, ok: true } : { cost: U.campCost(ufMins), ok: ufMins >= U.CAMP_MIN && ufMins <= U.CAMP_MAX };
+      const prev = () => {
+        const q = cur(), e = $('campPrev'), go = $('campGo'); if (!e) return;
+        const hh = (ms) => new Date(Date.now() + ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        e.innerHTML = ufCampMode === 'quick' ? '+' + G.quickGain + ' <b>' + ufQStat + '</b> in ' + qs(G.quickMs) + ' · costs <b>' + q.cost + ' 🪙</b>' :
+          (q.ok ? '<b>+' + U.campPts(ufMins, tier) + ' stat points</b> · costs <b>' + q.cost + ' 🪙</b> · ready at <b>' + hh(ufMins * 60e3) + '</b>' : '<span class="bad">Pick ' + U.CAMP_MIN + ' to ' + U.CAMP_MAX + ' minutes</span>');
+        go.disabled = !q.ok || save.coins < q.cost; go.textContent = save.coins < q.cost ? 'Not enough coins (' + q.cost + ' 🪙)' : 'START · ' + q.cost + ' 🪙';
+      };
+      prev();
+      el.querySelectorAll('[data-pre]').forEach((b) => { b.onclick = () => { if (b.dataset.pre === 'q') ufCampMode = 'quick'; else { ufCampMode = 'long'; ufMins = +b.dataset.pre; } ufKeep(() => renderUf()); }; });
+      if ($('campMin')) { $('campMin').oninput = (e) => { ufMins = Math.max(0, Math.min(99999, Math.round(+e.target.value || 0))); prev(); }; $('campMin').onchange = () => { ufMins = U.campMinutes(ufMins); ufKeep(() => renderUf()); }; }
       el.querySelectorAll('[data-qs]').forEach((b) => { b.onclick = () => { ufQStat = b.dataset.qs; ufKeep(() => renderUf()); }; });
-      el.querySelectorAll('[data-camp]').forEach((b) => { b.onclick = () => { const k = b.dataset.camp, s = U.CAMP[k]; if (c.train || save.coins < s.cost) return; if (s.cost) setCoins(save.coins - s.cost); U.startTrain(c, k, k === 'quick' ? ufQStat : null, Date.now(), save.ufGym | 0); persist(); Au.coins(10); renderUf(); }; });
+      $('campGo').onclick = () => { const q = cur(); if (c.train || !q.ok || save.coins < q.cost) return; setCoins(save.coins - q.cost); if (ufCampMode === 'quick') U.startTrain(c, 'quick', ufQStat, Date.now(), tier); else U.startTrain(c, 'long', null, Date.now(), tier, ufMins); persist(); Au.coins(10); renderUf(); };
+      el.querySelectorAll('[data-camp]').forEach((b) => { b.onclick = () => { if (c.train) return; U.startTrain(c, b.dataset.camp, null, Date.now(), tier); persist(); Au.coins(10); renderUf(); }; });
       if ($('gymBuy')) $('gymBuy').onclick = () => { if (!nx || save.coins < nx.price) return; showMsg('Upgrade the gym?', nx.icon + ' <b>' + nx.n + '</b> for ' + nx.price + ' 🪙. Applies to every new session, for every fighter you make.', 'Buy it', () => { if (save.coins < nx.price) return; setCoins(save.coins - nx.price); save.ufGym = tier + 1; persist(); Au.coins(16); renderUf(); }, 'Not now'); };
     }
     el.querySelectorAll('[data-ufnav]').forEach((b) => { b.onclick = () => openUf(b.dataset.ufnav); });
+  }
+  const LADDER_TIERS = [['Rookie', '🥉'], ['Amateur', '🥈'], ['Semi-pro', '🥇'], ['Pro', '🎖'], ['Contender', '⚔️'], ['Elite', '💎'], ['Champion\'s circle', '👑'], ['Legend', '🔥']];
+  function ufMe(el) {
+    const c = save.uf, now = Date.now(), eff = U.effStats(c, now), live = U.capped(eff), ST = C.STAT_KEYS;
+    $('ufHead').textContent = '📋 ' + c.name;
+    const evoB = (k) => (c.evo || []).reduce((t, i) => t + ({ 0: { power: 2, speed: 1 }, 1: { defence: 2, hp: 2 } }[i][k] || 0), 0);
+    const dmg = (c.evo || []).filter((i) => i === 0).length * 5, take = (c.evo || []).filter((i) => i === 1).length * 5;
+    const fat = U.fatigueOf(c, now), stn = U.STANCES[c.stance] || U.STANCES.tiger, per = U.PERS[c.pers] || U.PERS.calm, G = U.gymOf(save.ufGym | 0);
+    const rows = ST.map((k, i) => { const wear = eff[k] - c.stats[k] - evoB(k), over = U.CAPS[k] && eff[k] > U.CAPS[k];
+      return '<tr><td><i style="color:' + STATS[i][2] + '">' + STATS[i][1] + '</i></td><td>' + c.stats[k] + '</td><td>' + (evoB(k) ? '+' + evoB(k) : '–') + '</td><td>' + (wear ? (wear > 0 ? '+' : '') + wear : '–') + '</td><td><b>' + live[k] + '</b>' + (over ? ' <small class="bad">cap</small>' : '') + '</td><td>' + (U.CAPS[k] || '∞') + '</td></tr>'; }).join('');
+    const tot = ST.reduce((t, k) => t + live[k], 0), nxt = c.opp;
+    el.innerHTML = '<div class="mehead"><b>' + esc(c.name) + '</b><span>' + esc(U.evoTitle(c)) + ' · ' + per.icon + ' ' + per.n + ' · ' + stn.icon + ' ' + stn.n + '</span></div>' +
+      '<div class="ufbests"><div><b>#' + c.rank + '</b><small>of ' + U.RANKS + '</small></div><div><b>' + c.wins + '-' + c.losses + '</b><small>record</small></div><div><b>#' + c.best + '</b><small>best rank</small></div></div>' +
+      '<table class="metable"><tr><th>Stat</th><th>Base</th><th>Evo</th><th>Wear</th><th>Live</th><th>Max</th></tr>' + rows + '<tr class="tot"><td>Total</td><td>' + ST.reduce((t, k) => t + c.stats[k], 0) + '</td><td></td><td></td><td><b>' + tot + '</b></td><td></td></tr></table>' +
+      '<div class="cnote">Live = what fights use: base + evolution − fatigue/injury, held under the engine max. Speed, Defence and Special stop helping at their max, so spend extra points on Power and HP.</div>' +
+      '<div class="mebox">' + [
+        ['Points to spend', '<b>' + c.pts + '</b> ' + (c.pts ? '(spend them on the career screen)' : '')],
+        ['Fatigue', fat ? '😓 ' + fat + '/3 (−' + fat + ' Speed, −' + fat + ' Power)' : 'Fresh'],
+        ['Injury', c.injury ? '🤕 −' + c.injury.amt + ' ' + c.injury.stat : 'None'],
+        ['Evolution', (c.evo || []).length ? U.evoTitle(c) + (dmg ? ' · +' + dmg + '% damage' : '') + (take ? ' · −' + take + '% damage taken' : '') : 'Next at ' + U.EVO_AT[0] + ' wins'],
+        ['Stance', stn.icon + ' ' + stn.n + ': ' + stn.d],
+        ['Personality', per.icon + ' ' + per.n + ': ' + per.quirk],
+        ['Brain', 'Aggression ' + c.ag + ' · Range ' + (c.far < 34 ? 'close' : c.far > 66 ? 'far' : 'mid') + ' (' + c.far + ') · Risk ' + c.risk],
+        ['Rules', (c.rules || []).map((r) => (U.IFS.find((x) => x[0] === r.if) || [0, r.if])[1] + ' → ' + (U.THENS.find((x) => x[0] === r.then) || [0, r.then])[1]).join('<br>') || 'None'],
+        ['Career', c.fights + ' fights · streak ' + c.streak + ' · ' + c.defences + ' title defences · ' + c.rivalWins + ' rival wins · score ' + c.score],
+        ['Rival', c.rival ? esc(c.rival.name) + ' (#' + c.rival.rank + ') · you ' + c.rival.w + '-' + c.rival.l : 'None yet'],
+        ['Gym', G.icon + ' ' + G.n + ' · camps earn ×' + (+G.hourMul.toFixed(2)) + ' points per hour'],
+        ['Next opponent', nxt ? '#' + nxt.rank + (nxt.rival ? ' (rival)' : '') + ' · stat total about ' + Math.round(nxt.total) + ' vs your ' + tot : '–']
+      ].map(([a, b]) => '<div class="merow"><span>' + a + '</span><div>' + b + '</div></div>').join('') + '</div>' +
+      '<button class="bigbtn" data-ufnav="career">Back to career</button>';
+  }
+  function ufLadder(el) {
+    const c = save.uf, now = Date.now(), live = U.capped(U.effStats(c, now)), tot = C.STAT_KEYS.reduce((t, k) => t + live[k], 0), K = (U.STYLE_K[c.style] || 1);
+    $('ufHead').textContent = '🪜 The ladder';
+    const per = U.RANKS / LADDER_TIERS.length, myT = Math.min(LADDER_TIERS.length - 1, Math.floor((U.RANKS - c.rank) / per));
+    const pct = Math.round((U.RANKS - c.rank) / (U.RANKS - 1) * 100);
+    el.innerHTML = '<div class="ladtop"><b>#' + c.rank + '</b> of ' + U.RANKS + '<div class="meter"><div style="width:' + pct + '%"></div></div><small>' + pct + '% of the way to #1 · best #' + c.best + '</small></div>' +
+      '<div class="cnote center">Win = up 1 place (rival win = up 3). Lose = down 1 to 2. Opponent stats get a ceiling by rank, up to <b>60 per stat</b> at the top. Training camps are the way up.</div>' +
+      LADDER_TIERS.map(([n, ic], i) => { const hi = U.RANKS - i * per, lo = U.RANKS - (i + 1) * per + 1, mid = Math.round((hi + lo) / 2), me = i === myT;
+        return '<div class="ladrow' + (me ? ' me' : '') + '"><span class="ladic">' + ic + '</span><div class="tx"><b>' + n + (me ? ' · you are here' : '') + '</b><small>ranks #' + hi + ' to #' + lo + '</small></div><div class="ladnum"><b>≤' + U.statCapAt(lo) + '</b><small>stat ceiling</small></div><div class="ladnum"><b>~' + Math.round(U.budgetFor(mid, c) * K) + '</b><small>total</small></div></div>'; }).reverse().join('') +
+      '<div class="cnote center">Your live total is <b>' + tot + '</b>. Totals shown are for your fighting style.</div><button class="bigbtn" data-ufnav="career">Back to career</button>';
   }
   function ufBoard(el) {
     $('ufHead').textContent = '🏆 Leaderboard';
@@ -1439,7 +1514,7 @@
     else { const m = Sim.simulateMatch(b.a, b.b, b.seed), res = settle(b, Sim.recordOf(m)); showMsg('While you were away…', R[m.ids[m.winner]].name + ' won your last fight.<br>' + (res.won ? 'You collected <b>' + res.payout + ' coins</b>!' : 'Your ' + b.stake + ' coin bet was lost.'), 'OK'); }
   } else if (save.uf && save.uf.pending) showMsg('Fight interrupted!', 'Your Ultimate Fighter bout was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => ufFight());
   else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
-  else if (migrateNote) showMsg('Welcome to v0.7!', migrateNote, 'Nice!');
+  else if (migrateNote) showMsg('Welcome to v0.8!', migrateNote, 'Nice!');
   else checkBroke();
   window.__BB = { get ufWin() { return ufWin; }, get ufView() { return ufView; }, openUf, renderUf, U, get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, quality: () => ({ dpr, qCap }), save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
   requestAnimationFrame((t) => { lastT = t; frame(t); });

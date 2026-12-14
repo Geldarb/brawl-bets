@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIM_VERSION = 6;
+  const SIM_VERSION = 7;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
   const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
@@ -224,7 +224,7 @@
     return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
       hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
-      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
+      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.wp && def.wp.spd ? 1 + def.wp.spd : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
   }
 
   function createMatch(i, j, seed, opts) {
@@ -449,7 +449,7 @@
     }
     if (mv.every) { if (f.t % mv.every !== 0) return; }
     else if (f.hitDone) return;
-    const d = Math.abs(o.x - f.x), reach = (mv.reach || mv.range) + (f.pk.longReach && !mv.type ? 14 : 0);
+    const d = Math.abs(o.x - f.x), reach = (mv.reach || mv.range) + (f.pk.longReach && !mv.type ? 14 : 0) + (f.def.wp && f.def.wp.reach && !mv.type ? f.def.wp.reach : 0);
     if (d > reach || (!mv.radial && (o.x - f.x) * f.face < -12)) return;
     if (type === 'grab' && o.y > 20) return;
     if (!mv.every) f.hitDone = true;
@@ -472,12 +472,14 @@
       emit(m, { type: 'dodge', x: o.x, who: o.side });
       return;
     }
-    const isCrit = !blocked && m.rng() < K.critBase + agi(f) * K.critPer;
+    let isCrit = !blocked && m.rng() < K.critBase + agi(f) * K.critPer;
+    const wp = f.def.wp || null;
     let dmg = mv.dmg * powerMul(f) * defMul(o) * (h.special ? specialMul(f) : 1) * (0.9 + m.rng() * 0.2);
     const fp = f.pk, op = o.pk;
     if (isCrit) dmg *= K.critMul + agi(f) * K.critMulPer;
     if (f.def.uf) dmg *= f.def.uf.dmgMul; if (o.def.uf) dmg *= o.def.uf.takeMul;
     if (fp.crit && m.rng() < 0.12) dmg *= 1.6;
+    if (wp) { if (wp.dmg) dmg *= wp.dmg; if (wp.crit && !blocked && m.rng() < wp.crit) { dmg *= 1.6; isCrit = true; } }
     if (fp.projDmg && h.proj) dmg *= 1.3;
     if (fp.heavyHands && h.heavyNormal) dmg *= 1.25;
     if (fp.rage && f.hp < f.maxHp * 0.4) dmg *= 1.3;
@@ -489,10 +491,10 @@
     const dir = mv.radial || mv.strike ? (o.x >= (mv.strike ? f.strikeX : f.x) ? 1 : -1) : h.proj ? h.dir : f.face;
     if (blocked) {
       if (op.counter && !h.proj && !mv.strike) { f.hp -= dmg * 0.25; o.dmgDealt += dmg * 0.25; }
-      dmg *= K.blockTaken; o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
+      dmg *= K.blockTaken + (wp && wp.brk ? wp.brk : 0); o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
       o.meter = Math.min(100, o.meter + 3); f.meter = Math.min(100, f.meter + 2);
     } else {
-      o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1)); o.vx = op.colossus ? 0 : dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
+      o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1) * (wp && wp.stn ? 1 + wp.stn : 1)); o.vx = op.colossus ? 0 : dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
       o.phase = ''; o.move = null;
       f.meter = Math.min(100, f.meter + dmg * 1.2 * (K.meterBase + f.def.stats.special * K.meterPer));
       if (mv.sigHeal) f.hp = Math.min(f.maxHp, f.hp + dmg * mv.sigHeal);
@@ -500,6 +502,7 @@
       if (mv.type === 'dash' && f.state === 'attack') { f.phase = 'recovery'; f.t = 0; }
       if (mv.type === 'drain') f.hp = Math.min(f.maxHp, f.hp + dmg * 0.4);
       if (fp.lifesteal) f.hp = Math.min(f.maxHp, f.hp + dmg * 0.15);
+      if (wp && wp.ls) f.hp = Math.min(f.maxHp, f.hp + dmg * wp.ls);
       if (fp.manaBurn) o.meter = Math.max(0, o.meter - 15);
       if (op.thorns && !h.proj && !mv.strike) { f.hp -= dmg * 0.2; o.dmgDealt += dmg * 0.2; }
     }
