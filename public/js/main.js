@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.8';
+  const VERSION = '0.8.1';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -344,8 +344,8 @@
         feed('Round ' + e.round + ': <b>' + wn + '</b> ' + (e.type === 'ko' ? 'by K.O.' : 'on time'));
         const tt = match.f[e.winner].def.taunts; if (tt) bubbles.push({ side: e.winner, text: tt[Math.floor(Math.random() * tt.length)], life: 2.2 }); else if (save.sel.taunt) bubbles.push({ side: e.winner, text: save.sel.taunt, life: 2.2 });
       }
-      else if (e.type === 'special') { if (match.f[e.who].move && match.f[e.who].move.sig) { Au.ult(); flash((match.f[e.who].move.colour || match.f[e.who].def.sp.colour) + '88'); shake = { t: 0.3, amp: 5 }; } spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
-      else if (e.type === 'hit') hitFx(e);
+      else if (e.type === 'special') { const smv = match.f[e.who].move; if (smv && smv.sig) { const cs = smv.cos || {}; Au.ult(); if (cs.flash !== 'none') flash(cs.flash === 'white' ? '#ffffff88' : (smv.colour || match.f[e.who].def.sp.colour) + '88'); shake = { t: 0.3, amp: 5 }; if (cs.shout) bubbles.push({ side: e.who, text: cs.shout + (e.chain ? ' (chain!)' : ''), life: 1.8 }); } spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
+      else if (e.type === 'hit') { hitFx(e); const hm = match.f[e.who].move; if (hm && hm.cos && !e.blocked) { const cf = hm.cos.flash; if (cf === 'ring') { fx.push({ k: 'ring', x: e.x, y: e.y, life: 0.45, max: 0.45, col: hm.colour, big: true }); fx.push({ k: 'ring', x: e.x, y: e.y, life: 0.3, max: 0.3, col: '#fff' }); } else if (cf === 'white' || cf === 'colour') fx.push({ k: 'ring', x: e.x, y: e.y, life: 0.25, max: 0.25, col: cf === 'white' ? '#fff' : hm.colour, big: true }); } }
       else if (e.type === 'proj') Snd.shot();
       else if (e.type === 'dodge') { Au.dodge(); fx.push({ k: 'pow', x: e.x, y: 150, life: 0.6, max: 0.6, text: 'MISS!' }); }
       else if (e.type === 'mark') markers.push({ x: e.x, kind: e.kind, who: e.who, life: 0.9 });
@@ -444,7 +444,7 @@
       Art.drawFighter(ctx, d, disp[i], sx, sy, scale, f.face, { alpha: f.alpha, shadowY: groundY, time });
       if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, false);
       drawSpecialFx(f, pos[i], pos[1 - i], toS, scale, time);
-      if (f.state === 'attack' && f.move && f.move.sig && Math.random() < Math.min(1, dt * 60 * 0.8)) sigParticles(f.move, pos[i].x, f.move.colour || f.def.sp.colour);
+      if (f.state === 'attack' && f.move && f.move.sig && !(f.move.cos && f.move.cos.trail === 'none') && Math.random() < Math.min(1, dt * 60 * 0.8)) sigParticles(f.move, pos[i].x, f.move.colour || f.def.sp.colour);
     }
     for (const p of match.projectiles) drawProj(p, toS, scale, time);
     drawFx(dt * speed, toS, scale);
@@ -456,16 +456,18 @@
   }
 
   function sigParticles(mv, x, col) {
-    const el = mv.sig, n = 3;
+    const el = mv.sig, n = 3, tr = mv.cos && mv.cos.trail;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 50;
+      if (tr === 'stars') { fx.push({ k: 'star', x: x + Math.cos(a) * r, y: 70 + Math.random() * 110, vx: Math.cos(a) * 1.5, vy: 1 + Math.random(), life: 0.6, max: 0.6, col: i ? col : '#fff' }); continue; }
+      if (tr === 'smoke') { fx.push({ k: 'smoke', x: x + Math.cos(a) * r, y: 50 + Math.random() * 120, vx: Math.cos(a) * 0.8, vy: 0.8, life: 0.7, max: 0.7, r: 13 }); continue; }
       if (el === 'fire') fx.push({ k: 'flame', x: x + Math.cos(a) * r, y: 60 + Math.random() * 120, vx: (Math.random() - 0.5), vy: 2 + Math.random() * 2, life: 0.5, max: 0.5, r: 8 });
       else if (el === 'shadow') fx.push({ k: 'smoke', x: x + Math.cos(a) * r, y: 60 + Math.random() * 120, vx: Math.cos(a), vy: 0.6, life: 0.6, max: 0.6, r: 12 });
       else fx.push({ k: 'spark', x: x + Math.cos(a) * r, y: 100 + Math.sin(a) * r, vx: Math.cos(a) * (el === 'wind' ? 6 : 2), vy: Math.sin(a) * 2 + (el === 'ice' ? -1 : 1), life: 0.4, max: 0.4, col: el === 'lightning' ? (Math.random() < 0.5 ? '#fff' : col) : col });
     }
   }
   function drawProj(p, toS, scale, time) {
-    const [sx, sy] = toS(p.x, p.y), col = match.f[p.owner].def.sp.colour, d = p.dir, s = scale, k = p.kind;
+    const [sx, sy] = toS(p.x, p.y), col = (p.mv && p.mv.sig && p.mv.colour) || match.f[p.owner].def.sp.colour, d = p.dir, s = scale, k = p.kind;
     ctx.save(); ctx.translate(sx, sy); ctx.scale(d, 1); ctx.lineCap = 'round';
     const glow = (r, c) => { const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r); g.addColorStop(0, '#fff'); g.addColorStop(0.4, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); };
     if (k === 'sig') { // signature beam: a long glowing comet in the element colour
@@ -526,6 +528,7 @@
       else if (p.k === 'ring') { ctx.strokeStyle = p.col; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(sx, sy, (1 - a) * (p.big ? 50 : 30) * scale + 6, 0, Math.PI * 2); ctx.stroke(); }
       else if (p.k === 'num') { ctx.font = '900 ' + Math.round(22 * Math.max(0.7, scale)) + 'px Trebuchet MS'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#16121f'; ctx.strokeText(p.text, sx, sy); ctx.fillStyle = '#ffd23d'; ctx.fillText(p.text, sx, sy); }
       else if (p.k === 'pow') { const sc = (1.2 - a * 0.2) * Math.max(0.8, scale); ctx.save(); ctx.translate(sx, sy); ctx.scale(sc, sc); ctx.fillStyle = '#ffd23d'; ctx.strokeStyle = '#16121f'; ctx.lineWidth = 3; ctx.beginPath(); for (let i = 0; i < 20; i++) { const r = i % 2 ? 24 : 40, an = i / 20 * Math.PI * 2; ctx.lineTo(Math.cos(an) * r * 1.3, Math.sin(an) * r); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.font = '900 20px Trebuchet MS'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8204a'; ctx.fillText(p.text, 0, 7); ctx.restore(); }
+      else if (p.k === 'star') { const r = 9 * scale * (0.6 + a * 0.6); ctx.fillStyle = p.col; ctx.beginPath(); for (let j = 0; j < 8; j++) { const q = j * Math.PI / 4, rr = j % 2 ? r * 0.35 : r; ctx.lineTo(sx + Math.cos(q) * rr, sy + Math.sin(q) * rr); } ctx.closePath(); ctx.fill(); }
       else if (p.k === 'smoke') { ctx.fillStyle = '#b9a6e0'; ctx.beginPath(); ctx.arc(sx, sy, p.r * scale * (1.5 - a * 0.5), 0, Math.PI * 2); ctx.fill(); }
       else if (p.k === 'flame') { const r = p.r * scale * (2 - a); ctx.fillStyle = a > 0.6 ? '#fff3a0' : a > 0.3 ? '#ffa02a' : '#ff4a1a'; ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill(); }
       else if (p.k === 'strike') {
@@ -606,7 +609,7 @@
       row('🔮', 'Mana', '#8fd8ff', 'Magic styles (✨) use a mana bar instead of a super bar.', ['Fills on its own: +' + K.mana + ' per tick (about ' + (K.mana * 60).toFixed(1) + '% a second), plus from landing hits', 'When it hits 100%, they cast their big spell (or signature move)']) +
       row('🎲', 'Crits & lucky dodges', '#ffd23d', 'Rare swings in every fight. Nothing is ever fixed.', ['Base crit chance ' + pct(K.critBase) + ', hitting ×' + K.critMul, 'Base lucky-dodge chance ' + pct(K.dodgeBase), 'Fast fighters (Speed above ' + K.agiFrom + ') get a little more of both']) +
       row('🃏', 'Perks', '#3d8bff', 'Pick 1 of 3 after each Champion win.', ['Common 70% · Rare 25% · Legendary 5%', 'Tough paths guarantee Rare or better next']) +
-      row('🌟', 'Signature move', '#ff9a2a', 'Unlocked at 10 wins in Champion Mode.', ['Build it from an effect, an element and an animation, then name it', 'It becomes your super (fires at a full bar) and replaces your old special']) +
+      row('🌟', 'Signature Forge', '#ff9a2a', 'Up to 3 signature moves in Champion Mode. The first at 10 wins, then a forge every 15 wins.', ['<b>Triggers</b>: each slot has its own, Full bar (your super, replaces the old special), Low HP (once a round) or a 5-hit combo. One of each', '<b>Power points</b>: ' + C.BUDGET + ' per move, max ' + C.PP_MAX + ' in one: ' + C.FORGE.pp.map((p) => p[1] + ' (' + p[2] + ')').join(', '), '<b>Shapes</b>: ' + C.FORGE.shapes.map((p) => p[1] + ' (' + p[2] + ')').join(', '), '<b>Riders</b> (1 free, a 2nd costs ' + C.RIDER2 + ' points): ' + C.FORGE.riders.map((p) => p[1] + ' (' + p[2] + ')').join(', '), '<b>Combo chains</b> (2+ signatures): after a move lands, another signature follows at 50% damage, once per use', '<b>Mastery</b>: 1 XP per use, a level every 4 XP. At Lv 3 and Lv 5 pick ' + C.FORGE.ups.map((p) => p[1] + ' (' + p[2] + ')').join(', '), '<b>Forge</b>: every 15 wins create a new one (if a slot is free) or reforge one. Reforging keeps mastery and can add a second element. Pairs: ' + Object.keys(C.FORGE.pairs).map((k) => k.replace('+', ' + ') + ' = ' + C.FORGE.pairs[k][0] + ' (' + C.FORGE.pairs[k][1] + ')').join(', '), 'Combo moves hit at 70%, and opponents get a little tougher (+3% per extra signature, +1.5% per mastery pick) so fights stay close', 'Cosmetics: colour, trail, impact flash and a battle shout (18 letters, letters and basic punctuation only)']) +
       row('🥊', 'Ultimate Fighter: brain', '#ff9a2a', 'Your sliders and battle plan really drive the fight AI.', ['<b>Aggressive slider</b>: aggression 0.25 (all the way defensive) to 1.05 (all the way aggressive). Roster fighters sit between 0.5 and 0.75', '<b>Close ↔ Far</b>: far fighters back off and wait; ranged styles past 62% fight at range, below 38% they rush in', '<b>Safe ↔ Risky</b>: up to ±8% block chance, risky throws up to 40% more heavies and jump-ins', '<b>Battle plan</b>: rules are checked at every decision. Defensive −0.4 aggression +15% block; Aggressive +0.4; Rush in / Keep away override the Far slider']) +
       row('🐯', 'Stances', '#ff9a2a', 'Speed, guard and damage trade-offs.', Object.values(window.BBUF.STANCES).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.d)) +
       row('🧠', 'Personality & tactics', '#ff9a2a', 'Small quirks, never a fixed result.', Object.values(window.BBUF.PERS).map((x) => '<b>' + x.icon + ' ' + x.n + '</b>: ' + x.quirk).concat(['<b>Pre-fight tactic</b>: the right counter to the foe\'s style gives +3.5% damage and −3% damage taken (+60% for a Tactician). The win chance updates to show it'])) +
@@ -668,7 +671,7 @@
       Object.keys(mine).forEach((k) => { if (!theirs[k]) bits.push('<b class="dn">lose ' + J.perks[Object.keys(A.pk).indexOf(k)][1] + '</b>'); });
       cmp = '<div class="wcmp">vs your ' + A.name + ': ' + bits.join(' · ') + '</div>';
     }
-    return '<div class="wcard r' + W.r + (opts.sel ? ' sel' : '') + '"' + (opts.pick ? ' data-wpn="' + W.id + '"' : '') + '><div class="whead"><b>🗡 ' + W.name + '</b><em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em>' + (opts.tag ? '<small>' + opts.tag + '</small>' : '') + '</div>' +
+    return '<div class="wcard r' + W.r + (opts.sel ? ' sel' : '') + '"' + (opts.pick ? ' data-wpn="' + W.id + '"' : '') + '><img class="wicon" alt="" src="' + Art.weaponIcon(W.id, 120) + '"><div class="whead"><b>' + W.name + '</b><em class="rt r' + W.r + '">' + C.RARITY[W.r][0] + '</em>' + (opts.tag ? '<small>' + opts.tag + '</small>' : '') + '</div>' +
       '<div class="wstats">' + stats + '<span class="wst dm">⚔ +' + I.hit + '% hit damage</span></div>' +
       '<div class="wsp">✨ <b>' + W.sp.name + '</b> · power ' + I.sp + '%' + (I.sp > 100 ? ' <small class="up">(' + (I.sp - 100) + '% more than Common)</small>' : ' <small>(base)</small>') + '</div>' + perks + cmp + (opts.btns || '') + '</div>';
   }
@@ -726,9 +729,68 @@
     let h = '<div class="upg"><div class="upgtitle">⬆ LEVEL UP!</div><button class="infobtn big" data-info="1">ℹ️ Stats info: what each point does</button>';
     if (c.pts > 0) h += '<label class="clab">Spend stat points <span class="ptsleft">' + c.pts + ' left</span></label>' + statRows(c.stats, (k) => c.stats[k] < C.CAPS[k]);
     if (c.perkOffer) h += '<label class="clab">Pick a perk' + (c.rerolls > 0 ? ' <button class="chip reroll" id="cReroll">🎲 Reroll (' + c.rerolls + ')</button>' : '') + '</label><div class="offers">' + c.perkOffer.map((p) => { const P = Sim.PERKS[p]; return '<button class="offer r' + P.r + '" data-perk="' + p + '"><em>' + C.RARITY[P.r][0] + '</em><b>' + P.name + '</b><span>' + P.desc + '</span></button>'; }).join('') + '<button class="skipbtn" data-skip="perk">Skip, don\'t take it</button></div>';
-    if (c.sigOffer) h += sigHtml(c);
+    h += forgeHtml(c);
     if (c.moveOffer) h += '<label class="clab">Learn a new move</label><div class="offers">' + c.moveOffer.map((m) => { const i = C.moveInfo(m); return '<button class="offer move" data-move="' + m + '"><b>' + i.name + '</b><span>' + (i.kind === 'special' ? '★ Special' : i.kind === 'heavy' ? 'Heavy' : 'Light') + (i.ranged ? ' · ranged' : ' · melee') + ' · from ' + i.from + '</span></button>'; }).join('') + '<button class="skipbtn" data-skip="move">Skip, don\'t take it</button></div>';
     return h + '</div>';
+  }
+  // ---- v0.8.1 Signature Forge UI ----
+  const FN = (list, k) => (list.find((x) => x[0] === k) || [k, k])[1];
+  function sigLine(g, i) {
+    const sm = C.forgeSummary(g, i), F = C.FORGE, col = (g.cos && g.cos.col) || (C.SIG.element.find((e) => e[0] === g.element) || [0, 0, '#fff'])[2];
+    return '<div class="sigcard" style="border-color:' + col + '"><div class="sghead"><b>🌟 ' + esc(g.name) + '</b><small>Lv ' + sm.lvl + ' · ' + (g.xp || 0) + ' XP</small></div>' +
+      '<div class="sgtags"><span>⏱ ' + FN(F.triggers, g.trigger) + '</span><span>' + FN(F.shapes, g.shape) + '</span><span style="color:' + col + '">' + FN(C.SIG.element, g.element) + (g.element2 ? ' + ' + FN(C.SIG.element, g.element2) : '') + '</span>' + (g.riders || []).map((r) => '<span>' + FN(F.riders, r) + '</span>').join('') + (g.chain !== null && g.chain !== undefined && save.champ.sigs[g.chain] ? '<span>🔗 → ' + esc(save.champ.sigs[g.chain].name) + '</span>' : '') + '</div>' +
+      '<div class="sgsum">≈ <b>' + sm.dmg + '</b> damage' + (sm.hits > 1 ? ' over ' + sm.hits + ' hits' : '') + ' · stun ' + sm.stun + (sm.pair ? ' · <b>' + sm.pair[1] + '</b>: ' + sm.pair[2] : '') + (g.ups && g.ups.length ? ' · mastery: ' + g.ups.map((u) => FN(F.ups, u)).join(', ') : '') + (g.cos && g.cos.shout ? ' · shouts "' + esc(g.cos.shout) + '"' : '') + '</div></div>';
+  }
+  function forgeHtml(c) {
+    const F = C.FORGE, sigs = c.sigs || [];
+    let h = '';
+    // mastery picks first
+    sigs.forEach((g, i) => { if (C.upsDue(g) > 0) h += '<div class="sigbox"><div class="sigtitle">⭐ MASTERY Lv ' + C.sigLvl(g) + ': ' + esc(g.name) + '</div><div class="cnote center">Pick an upgrade for this signature.</div><div class="offers">' + F.ups.map((u) => '<button class="offer" data-mup="' + i + ':' + u[0] + '"><b>' + u[1] + '</b><span>' + u[2] + '</span></button>').join('') + '</div></div>'; });
+    if (!c.forge) return h;
+    const D = c.forgeDraft;
+    if (!D) {
+      return h + '<div class="sigbox"><div class="sigtitle">🔨 THE SIGNATURE FORGE</div><div class="cnote center">' + (sigs.length ? c.wins + ' wins! Create a new signature or reforge one you have.' : '10 wins! Forge your first signature move.') + '</div>' +
+        (sigs.length < C.SLOTS ? '<button class="bigbtn" data-fnew="1">✨ Create new (slot ' + (sigs.length + 1) + '/' + C.SLOTS + ')</button>' : '<div class="cnote center">All ' + C.SLOTS + ' slots are full.</div>') +
+        sigs.map((g, i) => sigLine(g, i) + '<button class="smallbtn wide" data-fre="' + i + '">🔨 Reforge ' + esc(g.name) + '</button>').join('') +
+        (sigs.length ? '<button class="skipbtn" data-fskip="1">Skip the forge this time</button>' : '') + '</div>';
+    }
+    const g = D.g, sm = C.forgeSummary(g, D.slot), others = sigs.filter((x, i) => i !== D.slot), total = D.slot >= sigs.length ? sigs.length + 1 : sigs.length;
+    const chips = (k, list, cur, dis) => '<div class="chiprow">' + list.map((o) => '<button class="chip' + (cur === o[0] ? ' sel' : '') + '" data-fg="' + k + ':' + o[0] + '"' + (dis && dis(o[0]) ? ' disabled' : '') + (k.startsWith('element') && o[2] ? ' style="border-color:' + o[2] + '"' : '') + '>' + o[1] + '</button>').join('') + '</div>';
+    const note = (list, k) => '<div class="cnote">' + (list.find((x) => x[0] === k) || [0, 0, ''])[2] + '</div>';
+    h += '<div class="sigbox forge"><div class="sigtitle">🔨 ' + (D.re ? 'REFORGE ' + esc(sigs[D.slot].name) : 'FORGE SIGNATURE ' + (D.slot + 1) + '/' + C.SLOTS) + '</div>' +
+      '<label class="clab">Name</label><input id="fName" class="cname" maxlength="18" placeholder="e.g. Brad Blast" value="' + esc(g.name === 'Signature' && !D.named ? '' : g.name) + '">' +
+      '<label class="clab">Trigger</label>' + chips('trigger', F.triggers, g.trigger, (t) => others.some((x) => x.trigger === t)) + note(F.triggers, g.trigger) +
+      '<label class="clab">Shape</label>' + chips('shape', F.shapes, g.shape) + note(F.shapes, g.shape) +
+      '<label class="clab">Element</label>' + chips('element', C.SIG.element, g.element) +
+      (D.re ? '<label class="clab">Second element <small>(reforge only)</small></label>' + chips('element2', [['', 'None']].concat(C.SIG.element.filter((e) => e[0] !== g.element)), g.element2 || '') + (sm.pair ? '<div class="cnote pairnote">🔥 Combo: <b>' + sm.pair[1] + '</b>, ' + sm.pair[2] + '</div>' : '<div class="cnote">Pairs with bonuses: ' + Object.keys(F.pairs).map((k) => k.replace('+', ' + ') + ' (' + F.pairs[k][0] + ')').join(', ') + '</div>') : '') +
+      '<label class="clab">Power points <span class="ptsleft">' + sm.left + ' of ' + C.BUDGET + ' left</span></label>' +
+      F.pp.map((p) => '<div class="pprow"><b>' + p[1] + '</b><div class="ppdots">' + Array.from({ length: C.PP_MAX }, (_, j) => '<i class="' + (j < g.pp[p[0]] ? 'on' : '') + '"></i>').join('') + '</div><button class="pm" data-fpp="' + p[0] + ':-1"' + (g.pp[p[0]] ? '' : ' disabled') + '>−</button><button class="pm" data-fpp="' + p[0] + ':1"' + (g.pp[p[0]] < C.PP_MAX && sm.left > 0 ? '' : ' disabled') + '>+</button></div><div class="cnote ppn">' + p[2] + '</div>').join('') +
+      '<label class="clab">Riders <small>(1 free, a 2nd costs ' + C.RIDER2 + ' points)</small></label><div class="chiprow">' + F.riders.map((r) => { const on = g.riders.indexOf(r[0]) >= 0, can = on || g.riders.length === 0 || (g.riders.length === 1 && sm.left >= C.RIDER2); return '<button class="chip' + (on ? ' sel' : '') + '" data-frd="' + r[0] + '"' + (can ? '' : ' disabled') + '>' + r[1] + '</button>'; }).join('') + '</div><div class="cnote">' + (g.riders.map((r) => FN(F.riders, r) + ': ' + (F.riders.find((x) => x[0] === r) || [])[2]).join(' · ') || 'No rider picked') + '</div>' +
+      (total >= 2 ? '<label class="clab">Combo chain <small>(follow up with another signature at 50%)</small></label><div class="chiprow"><button class="chip' + (g.chain === null ? ' sel' : '') + '" data-fch="">None</button>' + sigs.map((x, i) => i === D.slot ? '' : '<button class="chip' + (g.chain === i ? ' sel' : '') + '" data-fch="' + i + '">🔗 ' + esc(x.name) + '</button>').join('') + '</div>' : '') +
+      '<label class="clab">Look &amp; sound</label><div class="chiprow">' + F.colours.map((col) => '<button class="sw' + (g.cos.col === col ? ' sel' : '') + '" data-fcol="' + col + '" style="background:' + col + '"></button>').join('') + '<button class="chip' + (!g.cos.col ? ' sel' : '') + '" data-fcol="">Element</button></div>' +
+      '<div class="cnote">Trail</div>' + chips('trail', F.trails, g.cos.trail) + '<div class="cnote">Impact flash</div>' + chips('flash', F.flashes, g.cos.flash) +
+      '<div class="cnote">Battle shout (18 letters max)</div><input id="fShout" class="cname" maxlength="18" placeholder="e.g. Feel the heat!" value="' + esc(g.cos.shout || '') + '">' +
+      '<div class="sigsum">≈ <b>' + sm.dmg + '</b> damage' + (sm.hits > 1 ? ' over ' + sm.hits + ' hits' : '') + ' · stun ' + sm.stun + ' · ' + (g.trigger === 'bar' ? 'fires at ' + sm.need + '% bar' : g.trigger === 'lowhp' ? 'fires below ' + Math.round(sm.need * 100) + '% HP' : 'fires after ' + sm.need + ' hits in a row') + '</div>' +
+      '<button class="bigbtn" id="fGo"' + (g.name.trim() && g.name !== 'Signature' || D.named ? '' : ' disabled') + '>' + (D.re ? 'REFORGE IT!' : 'FORGE IT!') + '</button>' + (c.forge.mode === 'choose' ? '<button class="skipbtn" data-fback="1">← Back</button>' : '') + '</div>';
+    return h;
+  }
+  function bindForge(el, c, re) {
+    const D = c.forgeDraft, g = D && D.g;
+    el.querySelectorAll('[data-mup]').forEach((b) => { b.onclick = () => { const [i, u] = b.dataset.mup.split(':'), s = c.sigs[+i]; if (s && C.upsDue(s) > 0) { s.ups.push(u); } re(); }; });
+    el.querySelectorAll('[data-fnew]').forEach((b) => { b.onclick = () => { c.forgeDraft = { slot: (c.sigs || []).length, g: C.newSigDraft(c), re: false }; re(); }; });
+    el.querySelectorAll('[data-fre]').forEach((b) => { b.onclick = () => { const i = +b.dataset.fre; c.forgeDraft = { slot: i, g: JSON.parse(JSON.stringify(c.sigs[i])), re: true, named: true }; re(); }; });
+    el.querySelectorAll('[data-fskip]').forEach((b) => { b.onclick = () => { c.forge = null; c.forgeDraft = null; re(); }; });
+    el.querySelectorAll('[data-fback]').forEach((b) => { b.onclick = () => { c.forgeDraft = null; re(); }; });
+    if (!g) return;
+    el.querySelectorAll('[data-fg]').forEach((b) => { b.onclick = () => { const [k, v] = b.dataset.fg.split(':'); if (k === 'trail' || k === 'flash') g.cos[k] = v; else if (k === 'element2') g.element2 = v || null; else g[k] = v; if (g.element2 === g.element) g.element2 = null; re(); }; });
+    el.querySelectorAll('[data-fpp]').forEach((b) => { b.onclick = () => { const [k, d] = b.dataset.fpp.split(':'); const v = g.pp[k] + +d; if (v < 0 || v > C.PP_MAX || (+d > 0 && C.ppUsed(g) >= C.BUDGET)) return; g.pp[k] = v; re(); }; });
+    el.querySelectorAll('[data-frd]').forEach((b) => { b.onclick = () => { const r = b.dataset.frd, i = g.riders.indexOf(r); if (i >= 0) g.riders.splice(i, 1); else if (g.riders.length < 2 && (g.riders.length === 0 || C.BUDGET - C.ppUsed(g) >= C.RIDER2)) g.riders.push(r); re(); }; });
+    el.querySelectorAll('[data-fch]').forEach((b) => { b.onclick = () => { g.chain = b.dataset.fch === '' ? null : +b.dataset.fch; re(); }; });
+    el.querySelectorAll('[data-fcol]').forEach((b) => { b.onclick = () => { g.cos.col = b.dataset.fcol || null; re(); }; });
+    if ($('fName')) $('fName').oninput = (e) => { const v = e.target.value.replace(/[^A-Za-z0-9 '\-!.]/g, '').slice(0, 18); if (v !== e.target.value) e.target.value = v; g.name = v; D.named = !!v.trim(); $('fGo').disabled = !v.trim(); persist(); };
+    if ($('fShout')) $('fShout').oninput = (e) => { const v = C.cleanShout(e.target.value); if (v !== e.target.value) e.target.value = v; g.cos.shout = v; persist(); };
+    if ($('fGo')) $('fGo').onclick = () => { if (!g.name.trim()) return; const list = (c.sigs || []).slice(); const keep = D.re ? { xp: list[D.slot].xp, ups: list[D.slot].ups } : { xp: 0, ups: [] };
+      list[D.slot] = C.cleanSig(Object.assign({}, g, { name: g.name.trim() }, keep), D.slot); c.sigs = C.cleanSigs(list); c.forge = null; c.forgeDraft = null; Au.coins(14); re(); };
   }
   function sigHtml(c) {
     const g = c.sigDraft || (c.sigDraft = { name: '', effect: 'big', element: 'fire', anim: 'beam' }), sm = C.sigSummary(g);
@@ -787,9 +849,11 @@
     const c = save.champ; $('champHead').textContent = '👑 ' + c.name;
     if (c.pts > 0 && C.STAT_KEYS.every((k) => c.stats[k] >= C.CAPS[k])) { c.pts = 0; persist(); }
     if (!c.opp && !c.paths && !c.event) { c.paths = C.genPaths(c, Math.random, true); persist(); }
-    if (c.wins >= 10 && !c.sig && !c.sigOffer) { c.sigOffer = true; persist(); } // also migrates older runs past 10 wins
+    if (c.sig && !c.sigs) { c.sigs = [C.migrateSig(c.sig)]; c.sig = null; c.sigOffer = false; c.sigDraft = null; persist(); } // v0.8.1: old single signature -> Forge slot 1
+    if (!c.sigs) c.sigs = [];
+    if ((c.wins >= 10 && !c.sigs.length && !c.forge) || c.sigOffer) { c.forge = { mode: 'new' }; c.sigOffer = false; persist(); } // also migrates older runs past 10 wins
     if (!Array.isArray(c.bag)) { c.bag = []; if (!C.WEAPON[c.weapon]) c.weapon = null; persist(); } // v0.7: older runs start with no weapon
-    const def = C.buildDef(c), upg = c.pts > 0 || c.perkOffer || c.moveOffer || c.sigOffer || c.weaponOffer;
+    const def = C.buildDef(c), upg = c.pts > 0 || c.perkOffer || c.moveOffer || c.forge || c.sigs.some((g) => C.upsDue(g) > 0) || c.weaponOffer;
     let h = '<div class="hubtop"><div class="cprev sm"><canvas id="champCv" width="220" height="220"></canvas></div><div class="hubinfo"><div class="streak">🔥 ' + c.wins + '<small> win streak</small></div><div class="cnote">Best ever: <b>' + Math.max(save.bestStreak || 0, c.wins) + '</b> · Earned: <b>' + (c.earned || 0) + '</b> coins</div><div class="cnote">' + def.title + ' · ' + C.BEHAVES.find((b) => b.k === c.behave).n + '</div></div></div>';
     h += '<button class="smallbtn wide kitbtn top" data-nav="kit">🎒 My perks &amp; moves (' + (c.perks.length + c.moves.length + 3) + ')</button>';
     h += '<button class="retirebtn" id="cRetire">🏳 Retire Champion <small>bank ' + C.lpFor(c.wins, true) + ' Legacy pts</small></button>';
@@ -808,7 +872,7 @@
     }
     h += '<label class="clab">Your stats <button class="infobtn" data-info="1">ℹ️ Stats info</button></label>' + statRows(c.stats);
     h += '<label class="clab">Perks (' + c.perks.length + ')</label><div class="taglist">' + (c.perks.length ? c.perks.map(perkTag).join('') : '<i>None yet. Win a fight to pick one.</i>') + '</div>';
-    h += '<label class="clab">Moves</label><div class="taglist">' + ['light', 'heavy', 'sp'].map((k) => '<span class="own' + (k === 'sp' && c.sig ? ' sig' : '') + '">' + (k === 'sp' && c.sig ? '🌟 ' : '') + def[k].name + '</span>').join('') + c.moves.map((m) => '<span class="learnt">' + C.moveInfo(m).name + '</span>').join('') + '</div><div class="cnote">New move every 3 wins.</div>';
+    h += '<label class="clab">Moves</label><div class="taglist">' + ['light', 'heavy'].concat(c.sigs.some((g) => g.trigger === 'bar') ? [] : ['sp']).map((k) => '<span class="own">' + def[k].name + '</span>').join('') + c.sigs.map((g) => '<span class="own sig">🌟 ' + esc(g.name) + ' <small>Lv ' + C.sigLvl(g) + '</small></span>').join('') + c.moves.map((m) => '<span class="learnt">' + C.moveInfo(m).name + '</span>').join('') + '</div><div class="cnote">New move every 3 wins. Signature Forge at 10 wins, then every 15.</div>';
     h += '<label class="clab">Weapon</label><div class="taglist">' + (c.weapon ? '<span class="own">🗡 ' + C.WEAPON[c.weapon].name + ' · ' + C.WEAPON[c.weapon].sp.name + '</span>' : '<i>None. Win fights for drops.</i>') + (c.bag.length ? '<span class="learnt">🎒 ' + c.bag.length + ' in bag</span>' : '') + '</div>';
     h += '<button class="smallbtn wide kitbtn" data-nav="kit">🎒 My perks &amp; moves</button>';
     h += '<div class="hubfoot"><button class="smallbtn" data-nav="hall">🏛 Hall</button><button class="smallbtn" data-nav="legacy">⭐ Legacy</button></div>';
@@ -819,7 +883,7 @@
     el.querySelectorAll('[data-perk]').forEach((b) => { b.onclick = () => { c.perks.push(b.dataset.perk); c.perkOffer = null; re(); }; });
     el.querySelectorAll('[data-move]').forEach((b) => { b.onclick = () => { c.moves.push(b.dataset.move); c.moveOffer = null; re(); }; });
     el.querySelectorAll('[data-skip]').forEach((b) => { b.onclick = () => { if (b.dataset.skip === 'perk') c.perkOffer = null; else c.moveOffer = null; c.skipped = (c.skipped || 0) + 1; re(); }; });
-    el.querySelectorAll('[data-sig]').forEach((b) => { b.onclick = () => { const [k, v] = b.dataset.sig.split(':'); c.sigDraft[k] = v; re(); }; });
+    bindForge(el, c, re);
     if ($('sigName')) $('sigName').oninput = (e) => { c.sigDraft.name = e.target.value.replace(/[^A-Za-z0-9 '\-!.]/g, '').slice(0, 18); if (e.target.value !== c.sigDraft.name) e.target.value = c.sigDraft.name; $('sigForge').disabled = !c.sigDraft.name.trim(); persist(); };
     if ($('sigForge')) $('sigForge').onclick = () => { const g = c.sigDraft; if (!g.name.trim()) return; c.sig = { name: g.name.trim(), effect: g.effect, element: g.element, anim: g.anim }; c.sigOffer = false; c.sigDraft = null; re(); };
     if ($('cReroll')) $('cReroll').onclick = () => { if (c.rerolls <= 0) return; c.rerolls--; c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ rare: c.perkOffer.some((p) => Sim.PERKS[p].r !== 'C') && c.rareOffer })); re(); };
@@ -872,6 +936,7 @@
   }
   function champFinish() {
     const c = save.champ, won = match.winner === 0, oppName = match.f[1].def.name;
+    if (c.sigs && match.f[0].sigUses) c.sigs.forEach((g, k) => { g.xp = Math.min(999, (g.xp || 0) + (match.f[0].sigUses[k] || 0)); }); // mastery XP: 1 per use
     c.pending = null;
     $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time') + (r.flawless ? ' ★ Flawless' : '')).join('<br>');
     const mEl = $('resMoney');
@@ -882,7 +947,9 @@
       c.perkOffer = C.perkOffer(c, Math.random, lgOpts({ rare: !!c.rareNext })); c.rareOffer = !!c.rareNext; if (!c.perkOffer.length) c.perkOffer = null;
       c.rareNext = false; c.hidden = false; c.twist = null; c.coinMul = 1;
       if (c.wins % 3 === 0) c.moveOffer = C.moveOffer(c, Math.random);
-      if (c.wins >= 10 && !c.sig) c.sigOffer = true;
+      if (!c.sigs) c.sigs = [];
+      if (c.wins >= 10 && !c.sigs.length) c.forge = { mode: 'new' };
+      else if (c.wins > 10 && (c.wins - 10) % 15 === 0) c.forge = { mode: 'choose' };
       c.paths = C.genPaths(c, Math.random); c.opp = null;
       save.bestStreak = Math.max(save.bestStreak || 0, c.wins);
       setCoins(save.coins + pay, true);
@@ -914,7 +981,8 @@
     const starter = (k, label) => '<div class="kitrow lock"><div class="tx"><b>' + (k === 'sp' && c.sig ? '🌟 ' : '') + def[k].name + ' <small>' + label + '</small></b><span>' + moveExplain(def[k], k === 'sp' && c.sig ? 'sig' : k) + '</span></div><span class="kitlock">🔒 Starter</span></div>';
     el.innerHTML = '<div class="cnote center big">Everything your champion carries. Starter moves are locked so you always have a basic attack.</div>' +
       '<label class="clab">Perks (' + c.perks.length + ')</label>' + (c.perks.length ? c.perks.map((p) => { const P = Sim.PERKS[p]; return '<div class="kitrow r' + P.r + '"><div class="tx"><b>' + P.name + ' <em class="rt r' + P.r + '">' + C.RARITY[P.r][0] + '</em></b><span>' + P.desc + '</span></div><button class="discard" data-dperk="' + p + '">Discard</button></div>'; }).join('') : '<div class="cnote">No perks yet.</div>') +
-      '<label class="clab">Moves</label>' + starter('light', 'light') + starter('heavy', 'heavy') + starter('sp', c.sig ? 'signature' : 'special') +
+      '<label class="clab">Moves</label>' + starter('light', 'light') + starter('heavy', 'heavy') + (c.sigs && c.sigs.some((g) => g.trigger === 'bar') ? '' : starter('sp', 'special')) +
+      '<label class="clab">Signatures (' + (c.sigs || []).length + '/' + C.SLOTS + ')</label>' + ((c.sigs || []).length ? c.sigs.map((g, i) => sigLine(g, i) + '<div class="cnote">' + moveExplain(C.forgeMove(g, i), 'sig') + ' Next mastery level at ' + (C.sigLvl(g) >= 5 ? 'max' : (C.sigLvl(g) * 4) + ' XP') + ' (1 XP per use).</div>').join('') : '<div class="cnote">Forge your first signature at 10 wins.</div>') +
       (c.moves.length ? c.moves.map((m, i) => { const mi = C.moveInfo(m); return '<div class="kitrow learnt"><div class="tx"><b>' + mi.name + ' <small>from ' + mi.from + '</small></b><span>' + moveExplain(def.extra[i], 'extra') + '</span></div><button class="discard" data-dmove="' + m + '">Discard</button></div>'; }).join('') : '<div class="cnote">No learned moves yet (one every 3 wins).</div>') +
       '<label class="clab">Weapons (bag ' + (c.bag || []).length + '/4)</label>' + (c.weapon ? wRow(c.weapon, true) : '<div class="cnote">No weapon equipped.</div>') + (c.bag || []).map((w) => wRow(w, false)).join('') +
       '<button class="bigbtn" data-nav="hub">Back to my run</button>';
@@ -1193,7 +1261,7 @@
   }
   function specOf(kind) {
     if (kind === 'uf') { const c = save.uf; return { kind, name: c.name, style: c.style, look: c.look, stats: c.stats, ag: c.ag, far: c.far, risk: c.risk, rules: c.rules, stance: c.stance, pers: c.pers, evo: c.evo }; }
-    const c = save.champ; return { kind, name: c.name, style: c.style, behave: c.behave, look: c.look, stats: c.stats, perks: (c.perks || []).slice(0, 24), moves: c.moves, sig: c.sig || null, weapon: c.weapon || null };
+    const c = save.champ; return { kind, name: c.name, style: c.style, behave: c.behave, look: c.look, stats: c.stats, perks: (c.perks || []).slice(0, 24), moves: c.moves, sigs: c.sigs || (c.sig ? [C.migrateSig(c.sig)] : []), weapon: c.weapon || null };
   }
   // strict whitelist: anything unknown falls back to a safe default and every stat is clamped to the mode's caps
   function cleanSpec(s) {
@@ -1215,7 +1283,8 @@
       const mv = C.MOVES.map((m) => m.id), sg = s.sig && typeof s.sig === 'object' ? s.sig : null;
       Object.assign(out, { behave: pick(s.behave, ids(C.BEHAVES), 'aggressive'), perks: [...new Set((Array.isArray(s.perks) ? s.perks : []).filter((p) => typeof p === 'string' && Sim.PERKS[p]))].slice(0, 24),
         moves: [...new Set((Array.isArray(s.moves) ? s.moves : []).filter((m) => mv.indexOf(m) >= 0))].slice(0, 8), weapon: C.WEAPON[s.weapon] ? s.weapon : null, wins: 0,
-        sig: sg ? { name: String(sg.name || '').replace(/[^A-Za-z0-9 '\-.!]/g, '').slice(0, 18) || 'Signature', effect: pick(sg.effect, ids(C.SIG.effect), 'big'), element: pick(sg.element, ids(C.SIG.element), 'fire'), anim: pick(sg.anim, ids(C.SIG.anim), 'beam') } : null });
+        sig: sg ? { name: String(sg.name || '').replace(/[^A-Za-z0-9 '\-.!]/g, '').slice(0, 18) || 'Signature', effect: pick(sg.effect, ids(C.SIG.effect), 'big'), element: pick(sg.element, ids(C.SIG.element), 'fire'), anim: pick(sg.anim, ids(C.SIG.anim), 'beam') } : null, sigs: C.cleanSigs(Array.isArray(s.sigs) ? s.sigs : []) });
+      if (out.sigs.length) out.sig = null; else if (out.sig) { out.sigs = [C.migrateSig(out.sig)]; out.sig = null; }
     }
     return out;
   }

@@ -352,3 +352,13 @@ body.fvfmode .cards,body.fvfmode #pickHint,body.fvfmode #betInfoBtn,body.fvfmode
 .ladrow{display:flex;align-items:center;gap:8px;background:#24164a;border:3px solid #16121f;border-radius:12px;padding:6px 8px;margin-bottom:6px}.ladrow.me{border-color:#ffd23d;background:#3a2470}
 .ladic{font-size:26px}.ladrow .tx{flex:1;display:flex;flex-direction:column;color:#fff;font-size:14px}.ladrow .tx small{color:#cdb8ff}
 .ladnum{text-align:center;min-width:58px}.ladnum b{display:block;color:#ffd23d;font-size:17px}.ladnum small{font-size:10px;color:#cdb8ff}
+/* v0.8.1 */
+.wcard{position:relative;padding-right:70px}.wcard .wicon{position:absolute;right:4px;top:6px;width:62px;height:62px;pointer-events:none}
+.sigcard{background:#16121f;border:3px solid #ff9a2a;border-radius:12px;padding:8px;margin:6px 0;font-size:13px;color:#e0d6ff}
+.sghead{display:flex;align-items:center;gap:6px}.sghead b{color:#fff;font-size:16px}.sghead small{margin-left:auto;color:#ffd23d;font-weight:900}
+.sgtags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.sgtags span{background:#2a1f4a;border-radius:8px;padding:1px 7px;font-weight:800}
+.sgsum{line-height:1.35}
+.sigbox.forge .chiprow{margin-bottom:4px}
+.pprow{display:flex;align-items:center;gap:8px;margin-top:6px}.pprow b{width:78px;color:#fff;font-size:15px}.ppdots{display:flex;gap:4px;flex:1}.ppdots i{width:18px;height:18px;border-radius:50%;background:#2a1f4a;border:2px solid #16121f}.ppdots i.on{background:#ffd23d}
+.cnote.ppn{margin:0 0 2px;font-size:11px}.pairnote{color:#ffd23d}
+.sigbox .sw{width:36px;height:36px;border-radius:50%;border:3px solid #16121f}.sigbox .sw.sel{outline:3px solid #fff}

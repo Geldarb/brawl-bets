@@ -28,7 +28,7 @@
     const lk = { skin: L.skin, hair: L.hairCol, hairStyle: L.hair, face: L.face, build: 1, height: 1, glove: a.gloves ? acc : L.skin, bigGloves: !!a.gloves,
       belt: a.belt ? acc : null, band: a.band ? acc : null, bandAll: !!a.band, cape: a.cape ? acc : null, weapon: L.weapon || null, aura: a.aura ? acc : null, patch: !!a.patch };
     if (L.hair === 'mask') lk.band = main;
-    const W = c.weapon && WEAPON[c.weapon]; if (W) { lk.weapon = W.look; lk.wglow = W.r === 'C' ? null : RARITY[W.r][1]; }
+    const W = c.weapon && WEAPON[c.weapon]; if (W) { lk.weapon = W.look; lk.wid = W.id; lk.wglow = null; }
     if (L.top === 'gi') { lk.top = main; lk.sleeve = main; } else if (L.top === 'tank') { lk.top = main; lk.sleeve = 'skin'; } else if (L.top === 'bare') { lk.top = 'skin'; lk.sleeve = 'skin'; } else { lk.top = main; lk.sleeve = main; lk.robe = main; }
     if (L.bottom === 'trousers') { lk.pants = main; lk.shin = 'pants'; lk.feet = 'skin'; } else if (L.bottom === 'shorts') { lk.pants = main; lk.shin = 'skin'; lk.feet = '#2a2a33'; } else { lk.pants = main; lk.shin = '#3a2a20'; lk.feet = '#3a2a20'; }
     if (L.top === 'bare' && L.bottom === 'trousers') lk.pants = main;
@@ -41,9 +41,10 @@
     const W = c.weapon && WEAPON[c.weapon];
     STAT_KEYS.forEach((k) => { stats[k] = Math.min(CAPS[k], c.stats[k] + (W && W.st[k] ? W.st[k] : 0)); });
     const perks = {}; (c.perks || []).forEach((p) => { perks[p] = true; });
+    const SG = c.sigs && c.sigs.length ? sigDefs(c) : null;
     return { id: 'champ', idx: -1, name: c.name, title: STYLES.find((s) => s.k === c.style).n, style: base.style, magic: base.magic, behave: c.behave,
       aggr: c.behave === 'aggressive' ? 0.85 : c.behave === 'defensive' ? 0.45 : base.aggr, stats, light: base.light, heavy: base.heavy,
-      extra: (c.moves || []).map(moveOf).concat(W ? [weaponMove(W)] : []), perks, wp: W ? wpOf(W) : undefined, look: lookOf(c), sp: c.sig ? sigMove(c.sig) : base.sp };
+      extra: (c.moves || []).map(moveOf).concat(W ? [weaponMove(W)] : []), perks, wp: W ? wpOf(W) : undefined, look: lookOf(c), sp: (SG && SG.sp) || (c.sig ? sigMove(c.sig) : base.sp), sigs: SG && SG.sigs.length ? SG.sigs : undefined };
   }
   // ---- v0.7 weapons: stats, a new look and a unique special (a cooldown move), in three rarities ----
   // v0.8: every weapon has its own perks (more and stronger at higher rarity). spd = walk speed, crit = crit chance (x1.6), ls = lifesteal, reach = melee reach, brk = armour break (blocked hits hurt more), stn = extra hit-stun
@@ -122,7 +123,7 @@
     const ratio = statTotal(c.stats) / statTotal(R[idx].stats);
     // per-style handicap so every style gets a similar opening fight (measured with 1,440 sims per style)
     const adj = (STYLE_ADJ[c.style] || 1) * (c.weapon && WEAPON[c.weapon] ? (W_OPP_ID[c.weapon] || W_OPP[WEAPON[c.weapon].r]) : 1);
-    return { idx, mult: +(ratio * adj * (0.9 + 0.05 * c.wins) * (boss ? 0.97 : 1) * (tierMul || 1) * (c.dojo ? 1.12 : 1)).toFixed(3), boss };
+    return { idx, mult: +(ratio * adj * (0.9 + 0.05 * c.wins) * (boss ? 0.97 : 1) * (tierMul || 1) * (c.dojo ? 1.12 : 1) * (1 + 0.03 * Math.max(0, (c.sigs || []).length - 1) + 0.015 * (c.sigs || []).reduce((t, g) => t + ((g.ups || []).length), 0))).toFixed(3), boss };
   }
   function oppDef(o) {
     const d = R[o.idx], stats = {};
@@ -156,6 +157,104 @@
     return mv;
   }
   function sigSummary(g) { const mv = sigMove(g), hits = mv.strike ? mv.strike.length : mv.type === 'spin' ? Math.floor(mv.active / mv.every) : mv.type === 'barrage' ? 3 : 1; return { dmg: Math.round(mv.dmg * hits), hits, stun: mv.stun, heal: !!mv.sigHeal }; }
+  // ---- v0.8.1 Signature Forge: up to 3 signatures, each with a trigger, a 10-point budget, riders, a shape, mastery and cosmetics ----
+  const FORGE = {
+    shapes: [['beam', 'Beam', 'One huge energy blast across the arena'], ['projectile', 'Projectile', 'A volley of fast shots'], ['dash', 'Dash strike', 'Rockets across the arena into the foe'], ['slam', 'Ground slam', 'Smashes down on the foe from above'],
+      ['uppercut', 'Uppercut combo', 'Close-range flurry of rising hits'], ['burst', 'Area burst', 'Pulses of energy all around you'], ['trap', 'Trap', 'A delayed blast where the foe is standing, long stun'], ['counter', 'Counter stance', 'Guard up (take 40% less) and zap anyone close']],
+    triggers: [['bar', 'Full bar', 'Fires when your super bar is full'], ['lowhp', 'Low HP', 'Once a round, when your HP drops low'], ['combo', '5-hit combo', 'After you land 5 hits in a row']],
+    pp: [['dmg', 'Damage', '+10% damage a point'], ['spd', 'Speed', 'Starts faster, recovers faster, flies faster'], ['rng', 'Range', '+10% range and area a point'], ['hits', 'Hits', '+1 hit a point (damage spread out, +9% total)'], ['cd', 'Cooldown', 'Bar: needs 5% less a point. Low HP: fires 3% sooner. Combo: 1 hit fewer per 2 points']],
+    riders: [['lifesteal', 'Lifesteal', 'Heal 35% of the damage'], ['stun', 'Stun', '+60% stun'], ['knock', 'Knockback', '+80% knockback'], ['burn', 'Burn', 'Burns for 35% more over 3 s'], ['slow', 'Slow', 'Foe walks 30% slower, recovers 20% slower for 2.5 s'], ['brk', 'Armour break', 'Foe takes 20% more for 4 s'], ['shield', 'Self-shield', 'You take 40% less for 2.5 s']],
+    pairs: { 'fire+wind': ['Firestorm', '+15% damage'], 'ice+lightning': ['Superconductor', '+40% stun'], 'fire+shadow': ['Hellfire', 'Adds a burn (or doubles it)'], 'ice+wind': ['Blizzard', '+25% range and area'], 'lightning+shadow': ['Black Thunder', 'Starts 3 frames faster, +25% knockback'], 'fire+ice': ['Steam Burst', '+10% damage, +20% stun'] },
+    ups: [['dmg', 'More damage', '+10% damage'], ['hits', 'Extra hits', '+1 hit (single hits: +8% damage)'], ['area', 'Bigger area', '+15% range and area']],
+    trails: [['none', 'None'], ['sparks', 'Sparks'], ['smoke', 'Smoke'], ['stars', 'Stars']],
+    flashes: [['colour', 'Colour flash'], ['white', 'White flash'], ['ring', 'Shock ring'], ['none', 'None']],
+    colours: ['#ff6a1a', '#8fe6ff', '#fff04a', '#a24aff', '#9dffb0', '#ff5aa8', '#ffffff', '#ff3030'],
+  };
+  const BUDGET = 10, PP_MAX = 5, RIDER2 = 2, SLOTS = 3, MULTI = { projectile: 3, slam: 1, uppercut: 3, burst: 4, trap: 1, counter: 3 };
+  const TRIG_MUL = { bar: 1, lowhp: 1, combo: 0.7 };
+  const ids = (a) => a.map((x) => x[0]);
+  const ppUsed = (g) => ids(FORGE.pp).reduce((t, k) => t + (g.pp[k] | 0), 0) + ((g.riders || []).length > 1 ? RIDER2 : 0);
+  const sigLvl = (g) => Math.min(5, 1 + Math.floor((g.xp || 0) / 4));
+  const upsDue = (g) => (sigLvl(g) >= 5 ? 2 : sigLvl(g) >= 3 ? 1 : 0) - (g.ups || []).length;
+  const cleanShout = (s) => String(s || '').replace(/<[^>]*>?/g, '').replace(/[^A-Za-z0-9 '\-!.?,]/g, '').replace(/\s+/g, ' ').slice(0, 18);
+  // every field checked, so a hand-edited save or a remote FvF build can't break the fight
+  function cleanSig(g, i) {
+    g = g && typeof g === 'object' ? g : {}; const pick = (v, list, d) => (list.indexOf(v) >= 0 ? v : d), num = (v) => Math.max(0, Math.min(PP_MAX, Math.round(+v || 0)));
+    const out = { name: String(g.name || '').replace(/[^A-Za-z0-9 '\-!.]/g, '').slice(0, 18) || 'Signature', shape: pick(g.shape, ids(FORGE.shapes), 'beam'), trigger: pick(g.trigger, ids(FORGE.triggers), 'bar'),
+      element: pick(g.element, ids(SIG.element), 'fire'), element2: g.element2 ? pick(g.element2, ids(SIG.element), null) : null, pp: {}, riders: [...new Set((Array.isArray(g.riders) ? g.riders : []).filter((r) => ids(FORGE.riders).indexOf(r) >= 0))].slice(0, 2),
+      chain: Number.isInteger(g.chain) && g.chain >= 0 && g.chain < SLOTS && g.chain !== i ? g.chain : null, xp: Math.max(0, Math.min(999, g.xp | 0)), ups: (Array.isArray(g.ups) ? g.ups : []).filter((u) => ids(FORGE.ups).indexOf(u) >= 0).slice(0, 2),
+      cos: { col: FORGE.colours.indexOf(g.cos && g.cos.col) >= 0 ? g.cos.col : null, trail: pick(g.cos && g.cos.trail, ids(FORGE.trails), 'sparks'), flash: pick(g.cos && g.cos.flash, ids(FORGE.flashes), 'colour'), shout: cleanShout(g.cos && g.cos.shout) } };
+    if (out.element2 === out.element) out.element2 = null;
+    ids(FORGE.pp).forEach((k) => { out.pp[k] = num(g.pp && g.pp[k]); });
+    while (ppUsed(out) > BUDGET) { const k = ids(FORGE.pp).reduce((a, b) => (out.pp[a] >= out.pp[b] ? a : b)); if (!out.pp[k]) { out.riders = out.riders.slice(0, 1); break; } out.pp[k]--; }
+    out.ups = out.ups.slice(0, Math.max(0, (sigLvl(out) >= 5 ? 2 : sigLvl(out) >= 3 ? 1 : 0)));
+    return out;
+  }
+  function cleanSigs(list) { const a = (Array.isArray(list) ? list : []).slice(0, SLOTS).map(cleanSig); const seen = {}; a.forEach((g, i) => { if (seen[g.trigger]) g.trigger = ids(FORGE.triggers).find((t) => !a.some((x, j) => j !== i && x.trigger === t)) || g.trigger; seen[g.trigger] = 1; if (g.chain !== null && g.chain >= a.length) g.chain = null; }); return a; }
+  const newSigDraft = (c) => { const used = (c.sigs || []).map((g) => g.trigger); return cleanSig({ name: '', shape: 'beam', trigger: ids(FORGE.triggers).find((t) => used.indexOf(t) < 0) || 'bar', element: 'fire', pp: { dmg: 4, spd: 2, rng: 2, hits: 1, cd: 1 }, riders: ['stun'], cos: { trail: 'sparks', flash: 'colour' } }); };
+  // old v0.5 single signature -> a Forge signature on the full bar
+  function migrateSig(o) {
+    const shape = { beam: 'beam', dash: 'dash', slam: 'slam', rain: 'slam' }[o.anim] || 'beam';
+    const pp = o.effect === 'big' ? { dmg: 6, spd: 2, rng: 2, hits: 0, cd: 0 } : o.effect === 'multi' ? { dmg: 3, spd: 1, rng: 2, hits: 4, cd: 0 } : { dmg: 4, spd: 2, rng: 2, hits: o.anim === 'rain' ? 2 : 0, cd: 0 };
+    if (o.anim === 'rain' && o.effect !== 'multi') { pp.hits = 2; pp.rng = 0; }
+    return cleanSig({ name: o.name, shape, trigger: 'bar', element: o.element, pp, riders: o.effect === 'stun' ? ['stun'] : o.effect === 'lifesteal' ? ['lifesteal'] : [], cos: { trail: 'sparks', flash: 'colour' } });
+  }
+  function pairOf(g) { if (!g.element2) return null; const k = [g.element, g.element2].sort().join('+'); return FORGE.pairs[k] ? [k].concat(FORGE.pairs[k]) : null; }
+  function forgeMove(g, slot) {
+    const SP = Sim.SP, P = g.pp, el = SIG.element.find((e) => e[0] === g.element), base = {
+      beam: () => Object.assign({}, SP.projectile, { type: 'projectile', dmg: 9.5, speed: 9.5, size: 50 }),
+      projectile: () => Object.assign({}, SP.barrage, { type: 'barrage', dmg: 3.5, speed: 12, size: 30 }),
+      dash: () => Object.assign({}, SP.dash, { type: 'dash', dmg: 14.5 }),
+      slam: () => Object.assign({}, SP.meteor, { type: 'meteor', dmg: 14.5, strike: [28], radius: 80 }),
+      uppercut: () => Object.assign({}, SP.spin, { type: 'spin', dmg: 4.6, every: 9, active: 27, move: 1.6, range: 92 }),
+      burst: () => Object.assign({}, SP.nova, { type: 'nova', dmg: 3.7, every: 10, active: 40, range: 140, radial: true }),
+      trap: () => Object.assign({}, SP.volley, { type: 'volley', dmg: 12.5, strike: [44], radius: 70, stun: 40, startup: 12 }),
+      counter: () => Object.assign({}, SP.shock, { type: 'shock', dmg: 4.4, every: 12, active: 36, range: 104 }),
+    }[g.shape]();
+    const ups = g.ups || [], upN = (u) => ups.filter((x) => x === u).length;
+    const mv = Object.assign(base, { name: g.name || 'Signature', colour: (g.cos && g.cos.col) || (el ? el[2] : '#fff'), sig: g.element, sig2: g.element2 || null, sigAnim: g.shape, proj: base.proj ? 'sig' : base.proj, slot, rd: {}, cos: g.cos || {} });
+    let dm = (1 + 0.1 * P.dmg) * TRIG_MUL[g.trigger] * Math.pow(1.1, upN('dmg'));
+    // hits: multi-hit shapes gain hits and spread the damage; single-hit shapes just get +9%
+    const nBase = MULTI[g.shape] || 1, extra = (P.hits | 0) + upN('hits'), n = nBase + extra;
+    if (MULTI[g.shape]) {
+      const tot = mv.dmg * nBase * (1 + 0.09 * P.hits) * (upN('hits') ? 1.08 : 1);
+      if (g.shape === 'projectile') { mv.shots = Array.from({ length: n }, (_, i) => 1 + i * 6); mv.active = Math.max(mv.active, 2 + n * 6); }
+      else if (g.shape === 'slam' || g.shape === 'trap') { const s0 = mv.strike[0]; mv.strike = Array.from({ length: n }, (_, i) => s0 + i * 7); mv.active = Math.max(mv.active, s0 + n * 7 + 2); }
+      else mv.active = mv.every * n;
+      mv.dmg = tot / n;
+    } else dm *= (1 + 0.09 * P.hits) * (upN('hits') ? 1.08 : 1);
+    mv.dmg *= dm;
+    mv.startup = Math.max(4, Math.round(mv.startup - 1.2 * P.spd)); mv.recovery = Math.round(mv.recovery * (1 - 0.05 * P.spd));
+    if (mv.speed) mv.speed = +(mv.speed * (1 + 0.08 * P.spd)).toFixed(2); if (mv.move) mv.move = +(mv.move * (1 + 0.06 * P.spd)).toFixed(2);
+    const area = (1 + 0.1 * P.rng) * Math.pow(1.15, upN('area'));
+    if (mv.range < 1000) mv.range = Math.round(mv.range * area); if (mv.radius) mv.radius = Math.round(mv.radius * area); if (mv.reach) mv.reach = Math.round(mv.reach * area); if (mv.size) mv.size = Math.round(mv.size + 4 * P.rng);
+    const els = [g.element].concat(g.element2 ? [g.element2] : []);
+    els.forEach((e, i) => { const k = i ? 0.5 : 1;
+      if (e === 'fire') mv.dmg *= 1 + 0.08 * k; if (e === 'ice') mv.stun = Math.round(mv.stun * (1 + 0.25 * k)); if (e === 'lightning') mv.startup = Math.max(4, mv.startup - Math.round(3 * k));
+      if (e === 'shadow') mv.knock *= 1 + 0.4 * k; if (e === 'wind') { const w = 1 + 0.2 * k; if (mv.range < 1000) mv.range = Math.round(mv.range * w); if (mv.radius) mv.radius = Math.round(mv.radius * w); } });
+    const pr = pairOf(g);
+    if (pr) { const k = pr[0];
+      if (k === 'fire+wind') mv.dmg *= 1.15; if (k === 'ice+lightning') mv.stun = Math.round(mv.stun * 1.4); if (k === 'fire+shadow') mv.rd.burn = (mv.rd.burn || 0) + 0.25;
+      if (k === 'ice+wind') { if (mv.range < 1000) mv.range = Math.round(mv.range * 1.25); if (mv.radius) mv.radius = Math.round(mv.radius * 1.25); }
+      if (k === 'lightning+shadow') { mv.startup = Math.max(4, mv.startup - 3); mv.knock *= 1.25; } if (k === 'fire+ice') { mv.dmg *= 1.1; mv.stun = Math.round(mv.stun * 1.2); } }
+    (g.riders || []).forEach((r) => { if (r === 'lifesteal') mv.sigHeal = 0.35; if (r === 'stun') mv.stun = Math.round(mv.stun * 1.6); if (r === 'knock') mv.knock *= 1.8; if (r === 'burn') mv.rd.burn = (mv.rd.burn || 0) + 0.35; if (r === 'slow') mv.rd.slow = 1; if (r === 'brk') mv.rd.brk = 1; if (r === 'shield') mv.rd.shield = 1; });
+    if (g.shape === 'counter') mv.rd.shield = 1;
+    if (g.trigger === 'bar') mv.need = 100 - 5 * P.cd;
+    mv.dmg = +mv.dmg.toFixed(2); mv.knock = +mv.knock.toFixed(1);
+    return mv;
+  }
+  const trigNeed = (g) => (g.trigger === 'lowhp' ? 0.3 + 0.03 * g.pp.cd : g.trigger === 'combo' ? Math.max(3, 5 - Math.floor(g.pp.cd / 2)) : 100 - 5 * g.pp.cd);
+  function forgeSummary(g, slot) { const mv = forgeMove(g, slot || 0), hits = mv.strike ? mv.strike.length : mv.shots ? mv.shots.length : mv.every ? Math.max(1, Math.floor(mv.active / mv.every)) : 1;
+    return { dmg: Math.round(mv.dmg * hits), hits, stun: mv.stun, used: ppUsed(g), left: BUDGET - ppUsed(g), lvl: sigLvl(g), pair: pairOf(g), need: trigNeed(g) }; }
+  // all signatures -> the fighter def: the full-bar one becomes the super, the others ride their own triggers; chains link a follow-up at 50%
+  function sigDefs(c) {
+    const list = c.sigs || []; if (!list.length) return null;
+    const mvs = list.map((g, i) => forgeMove(g, i));
+    list.forEach((g, i) => { if (g.chain !== null && g.chain !== undefined && mvs[g.chain] && list.length >= 2) { const t = Object.assign({}, mvs[g.chain]); t.dmg = +(t.dmg * 0.5).toFixed(2); t.chained = true; delete t.need; mvs[i].chainMv = t; } });
+    const out = { sp: null, sigs: [] };
+    list.forEach((g, i) => { if (g.trigger === 'bar') out.sp = mvs[i]; else out.sigs.push({ mv: mvs[i], trig: g.trigger, need: trigNeed(g) }); });
+    return out;
+  }
   // ---- path choices after each win ----
   const TIERS = { easy: { n: 'Easy', mul: 0.82, coin: 0.6, d: 'Weaker opponent' }, normal: { n: 'Normal', mul: 1, coin: 1, d: 'A fair fight' },
     tough: { n: 'Tough', mul: 1.18, coin: 1.6, d: 'Stronger foe. Next perk offer is Rare or better' }, mystery: { n: 'Mystery', mul: 1, coin: 1.3, d: 'Hidden opponent and a random twist' }, boss: { n: 'BOSS', mul: 1, coin: 1, d: 'Every 10th fight. No way round it!' } };
@@ -194,5 +293,5 @@
   ];
   const startBonus = (lg) => (lg.stat3 ? 3 : lg.stat2 ? 2 : lg.stat1 ? 1 : 0);
   const rerollsOf = (lg) => (lg.reroll3 ? 3 : lg.reroll2 ? 2 : lg.reroll1 ? 1 : 0);
-  window.BBChamp = { WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, weaponInfo, wpOf, W_HIT, W_DMG, W_OPP, W_OPP_ID, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
+  window.BBChamp = { FORGE, BUDGET, PP_MAX, RIDER2, SLOTS, ppUsed, sigLvl, upsDue, cleanShout, cleanSig, cleanSigs, newSigDraft, migrateSig, pairOf, forgeMove, forgeSummary, sigDefs, trigNeed, WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, weaponInfo, wpOf, W_HIT, W_DMG, W_OPP, W_OPP_ID, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
 })();

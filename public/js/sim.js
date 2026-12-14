@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIM_VERSION = 7;
+  const SIM_VERSION = 8;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
   const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
@@ -224,7 +224,7 @@
     return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
       hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
-      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.wp && def.wp.spd ? 1 + def.wp.spd : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0 };
+      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.wp && def.wp.spd ? 1 + def.wp.spd : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0, combo: 0, lowUsed: false, chainQ: null, burnT: 0, burnD: 0, slowT: 0, brkT: 0, shieldT: 0, sigUses: [0, 0, 0] };
   }
 
   function createMatch(i, j, seed, opts) {
@@ -243,7 +243,7 @@
   function resetRound(m) {
     for (const f of m.f) {
       Object.assign(f, { x: f.side === 0 ? 300 : 500, y: 0, vx: 0, face: f.side === 0 ? 1 : -1, hp: f.maxHp, meter: 0,
-        state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1, seenAtk: -1, seenProj: -1, roundDmgTaken: 0, swUsed: false, cd: [0, 0, 0, 0, 0, 0] });
+        state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1, seenAtk: -1, seenProj: -1, roundDmgTaken: 0, swUsed: false, cd: [0, 0, 0, 0, 0, 0], combo: 0, lowUsed: false, chainQ: null, burnT: 0, slowT: 0, brkT: 0, shieldT: 0 });
       if (f.pk.battleFocus) f.meter = 40;
     }
     m.projectiles.length = 0; m.clock = 0;
@@ -266,11 +266,13 @@
   }
 
   function startAttack(m, f, kind, xi) {
-    const mv = kind === 'special' ? f.def.sp : kind === 'extra' ? f.def.extra[xi] : f.def[kind];
+    const mv = kind === 'special' ? f.def.sp : kind === 'extra' ? f.def.extra[xi] : kind === 'sig' ? f.def.sigs[xi].mv : kind === 'chain' ? xi : f.def[kind];
+    if (kind === 'sig' || kind === 'chain') emit(m, { type: 'special', who: f.side, name: mv.name, slot: mv.slot, chain: kind === 'chain' });
+    if (mv.slot !== undefined) { f.sigUses[mv.slot]++; if (mv.rd && mv.rd.shield) f.shieldT = 150; }
     if (kind === 'extra') { f.cd[xi] = mv.type ? 420 : 150; emit(m, { type: 'special', who: f.side, name: mv.name }); }
     const fs = frameScale(f.def);
     f.state = 'attack'; f.kind = kind; f.move = mv; f.phase = 'startup'; f.t = 0; f.hitDone = false;
-    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.def.uf ? f.def.uf.recMul : 1) * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1)))];
+    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.def.uf ? f.def.uf.recMul : 1) * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1) * (f.slowT > 0 ? 1.2 : 1)))];
     f.atkId = ++m.atkCounter;
     if (kind === 'special') { f.meter = 0; emit(m, { type: 'special', who: f.side, name: mv.name }); }
   }
@@ -328,11 +330,15 @@
     }
     if (f.state === 'block') { if (--f.blockT > 0) return; f.state = 'idle'; }
     for (let xi = 0; xi < 6; xi++) if (f.cd[xi] > 0) f.cd[xi]--;
+    if (f.chainQ) { const q = f.chainQ; f.chainQ = null; return startAttack(m, f, 'chain', q); }
+    if (f.def.sigs) for (let xi = 0; xi < f.def.sigs.length; xi++) { const g = f.def.sigs[xi], gr = g.mv.reach || g.mv.range;
+      if (g.trig === 'lowhp' && !f.lowUsed && f.hp < f.maxHp * g.need && d <= gr) { f.lowUsed = true; return startAttack(m, f, 'sig', xi); }
+      if (g.trig === 'combo' && f.combo >= g.need && d <= gr) { f.combo = 0; return startAttack(m, f, 'sig', xi); } }
     if (--f.think > 0) return;
     f.think = Math.round((16 - st.speed) * 0.9 + r() * 10);
     if (b) { f.brain = ufBrain(f, o, d); Object.assign(b, f.brain); }
     const sp = f.def.sp, lr = f.def.light.range, hr = f.def.heavy.range, ag = b ? b.ag : f.def.aggr;
-    if (f.meter >= 100 && d <= sp.range && r() < (b && b.spAny ? 0.95 : 0.6)) return startAttack(m, f, 'special');
+    if (f.meter >= (sp.need || 100) && d <= sp.range && r() < (b && b.spAny ? 0.95 : 0.6)) return startAttack(m, f, 'special');
     if (b && b.spAny && f.meter >= 100 && d > sp.range) { f.state = 'walk'; f.walkDir = 1; return; }
     if (f.def.extra) for (let xi = 0; xi < f.def.extra.length; xi++) { const xm = f.def.extra[xi]; if (f.cd[xi] <= 0 && (xm.reach || xm.range) >= d && r() < 0.3) return startAttack(m, f, 'extra', xi); }
     const wallBehind = (f.face === 1 && f.x < WALL_L + 60) || (f.face === -1 && f.x > WALL_R - 60);
@@ -367,7 +373,7 @@
     switch (f.state) {
       case 'walk': {
         if (f.walkDir > 0 && Math.abs(o.x - f.x) <= MIN_GAP + 2) { f.state = 'idle'; break; } // already touching: stop, don't shove
-        const dx = f.face * f.walkDir * f.walkSpd * (f.walkDir < 0 ? 0.75 : 1);
+        const dx = f.face * f.walkDir * f.walkSpd * (f.walkDir < 0 ? 0.75 : 1) * (f.slowT > 0 ? 0.7 : 1);
         f.x += dx; f.walked += Math.abs(dx);
         break;
       }
@@ -409,7 +415,7 @@
       if (type === 'spin') f.x += f.face * mv.move;
       if (type === 'dash') f.x += f.face * mv.move;
       if (type === 'flip') f.y = Math.sin(Math.PI * Math.min(1, f.t / f.pd[1])) * 95;
-      if (type === 'barrage' && (f.t === 1 || f.t === 7 || f.t === 13)) spawnProj(m, f, mv, 'bullet');
+      if (type === 'barrage' && (mv.shots ? mv.shots.indexOf(f.t) >= 0 : (f.t === 1 || f.t === 7 || f.t === 13))) spawnProj(m, f, mv, 'bullet');
       if (f.t >= f.pd[1]) { f.phase = 'recovery'; f.t = 0; f.y = 0; }
       return;
     }
@@ -488,10 +494,12 @@
     if (fp.doubleSpecial && h.special) dmg *= 2;
     if (fp.adrenaline && f.hp < f.maxHp * 0.5) dmg *= 1.2;
     if (fp.chain && !blocked && m.rng() < 0.25) dmg += 4 * powerMul(f);
+    if (o.brkT > 0) dmg *= 1.2;
+    if (o.shieldT > 0) dmg *= 0.6;
     const dir = mv.radial || mv.strike ? (o.x >= (mv.strike ? f.strikeX : f.x) ? 1 : -1) : h.proj ? h.dir : f.face;
     if (blocked) {
       if (op.counter && !h.proj && !mv.strike) { f.hp -= dmg * 0.25; o.dmgDealt += dmg * 0.25; }
-      dmg *= K.blockTaken + (wp && wp.brk ? wp.brk : 0); o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
+      dmg *= K.blockTaken + (wp && wp.brk ? wp.brk : 0) + (o.brkT > 0 ? 0.15 : 0); o.hp -= dmg; o.state = 'blockstun'; o.t = 10; o.vx = dir * 3;
       o.meter = Math.min(100, o.meter + 3); f.meter = Math.min(100, f.meter + 2);
     } else {
       o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1) * (wp && wp.stn ? 1 + wp.stn : 1)); o.vx = op.colossus ? 0 : dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
@@ -503,6 +511,9 @@
       if (mv.type === 'drain') f.hp = Math.min(f.maxHp, f.hp + dmg * 0.4);
       if (fp.lifesteal) f.hp = Math.min(f.maxHp, f.hp + dmg * 0.15);
       if (wp && wp.ls) f.hp = Math.min(f.maxHp, f.hp + dmg * wp.ls);
+      f.combo++; o.combo = 0;
+      const rd = mv.rd; if (rd) { if (rd.burn) { o.burnT = 180; o.burnD = dmg * rd.burn / 180; o.burnBy = f.side; } if (rd.slow) o.slowT = 150; if (rd.brk) o.brkT = 240; }
+      if (mv.chainMv && !f.chainQ && f.chainAtk !== f.atkId) { f.chainAtk = f.atkId; f.chainQ = mv.chainMv; }
       if (fp.manaBurn) o.meter = Math.max(0, o.meter - 15);
       if (op.thorns && !h.proj && !mv.strike) { f.hp -= dmg * 0.2; o.dmgDealt += dmg * 0.2; }
     }
@@ -580,6 +591,7 @@
     projectileTick(m, hits);
     for (const h of hits) applyHit(m, h);
     physics(m);
+    for (const f of m.f) { if (f.slowT > 0) f.slowT--; if (f.brkT > 0) f.brkT--; if (f.shieldT > 0) f.shieldT--; if (f.burnT > 0 && f.hp > 0) { f.burnT--; f.hp -= f.burnD; f.roundDmgTaken += f.burnD; m.f[1 - f.side].dmgDealt += f.burnD; } }
     for (const f of m.f) if (f.pk.secondWind && !f.swUsed && f.hp > 0 && f.hp < f.maxHp * 0.25) { f.swUsed = true; f.hp += f.maxHp * 0.25; emit(m, { type: 'special', who: f.side, name: 'Second Wind' }); }
     m.clock++; m.fightTicks++; if (Math.abs(a.x - b.x) > FAR) m.farTicks++;
     for (const f of [a, b]) if (f.hp <= 0 && f.pk.revive && !f.revUsed) { f.revUsed = true; f.hp = f.maxHp * 0.3; emit(m, { type: 'special', who: f.side, name: 'Second Life' }); }

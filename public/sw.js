@@ -1,5 +1,5 @@
-const CACHE = 'brawlbets-v0.8';
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'style.css?v=0.8', 'js/sim.js?v=0.8', 'js/art.js?v=0.8', 'js/audio.js?v=0.8', 'js/champ.js?v=0.8', 'js/uf.js?v=0.8', 'js/main.js?v=0.8', 'manifest.webmanifest']).catch(() => {}))); });
+const CACHE = 'brawlbets-v0.8.1';
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'style.css?v=0.8.1', 'js/sim.js?v=0.8.1', 'js/art.js?v=0.8.1', 'js/audio.js?v=0.8.1', 'js/champ.js?v=0.8.1', 'js/uf.js?v=0.8.1', 'js/main.js?v=0.8.1', 'manifest.webmanifest']).catch(() => {}))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); });
 // Network first, so a new build is always picked up; cache is only a fallback when offline.

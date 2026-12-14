@@ -197,7 +197,7 @@
       foot(e, a, shade(feet, k));
     };
     if (lk.cape) { const fl = Math.sin(time * 4) * 6; ctx.fillStyle = lk.cape; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sh[0] - 4, sh[1] - 4); ctx.quadraticCurveTo(sh[0] - 34 - fl, (sh[1] + hip[1]) / 2, -40 - fl * 1.5, -8); ctx.lineTo(-6, -14); ctx.quadraticCurveTo(hip[0] - 8, hip[1], sh[0] + 6, sh[1]); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    if (lk.weapon === 'blades') drawWeapon(ctx, 'blade', aBe, aBa, b, true);
+    if (lk.weapon === 'blades' && !(lk.wid && drawWeaponArt(ctx, lk.wid, aBe, aBa, b, time, true))) drawWeapon(ctx, 'blade', aBe, aBa, b, true);
     drawArm(aBj, aBe, true);
     drawLeg(lBj, lBe, lBa, true);
     // torso
@@ -225,9 +225,10 @@
     const hd = dir(pose.lean + pose.head);
     const head = [neck[0] + hd[0] * (HR + 2), neck[1] - hd[1] * (HR + 2)];
     drawHead(ctx, def, head, HR, pose.lean + pose.head, time);
-    if (lk.weapon && lk.weapon !== 'blades') { if (lk.wglow && aFe && aFa && isFinite(aFe[0] + aFe[1] + aFa[0] + aFa[1])) { ctx.save(); const gr = 34 * b * (1.25 + 0.12 * Math.sin((time || 0) * 5)), gx = (aFe[0] + aFa[0]) / 2 + (aFa[0] - aFe[0]) * 0.9, gy = (aFe[1] + aFa[1]) / 2 + (aFa[1] - aFe[1]) * 0.9; const gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr); gg.addColorStop(0, lk.wglow + 'aa'); gg.addColorStop(1, lk.wglow + '00'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill(); } drawWeapon(ctx, lk.weapon, aFe, aFa, b, false, time); if (lk.wglow) ctx.restore(); }
+    if (lk.weapon && lk.weapon !== 'blades' && lk.wid && WSPEC[lk.wid]) drawWeaponArt(ctx, lk.wid, aFe, aFa, b, time, false);
+    else if (lk.weapon && lk.weapon !== 'blades') { if (lk.wglow && aFe && aFa && isFinite(aFe[0] + aFe[1] + aFa[0] + aFa[1])) { ctx.save(); const gr = 34 * b * (1.25 + 0.12 * Math.sin((time || 0) * 5)), gx = (aFe[0] + aFa[0]) / 2 + (aFa[0] - aFe[0]) * 0.9, gy = (aFe[1] + aFa[1]) / 2 + (aFa[1] - aFe[1]) * 0.9; const gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr); gg.addColorStop(0, lk.wglow + 'aa'); gg.addColorStop(1, lk.wglow + '00'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill(); } drawWeapon(ctx, lk.weapon, aFe, aFa, b, false, time); if (lk.wglow) ctx.restore(); }
     drawArm(aFj, aFe, false);
-    if (lk.weapon === 'blades') drawWeapon(ctx, 'blade', aFe, aFa, b, false);
+    if (lk.weapon === 'blades' && !(lk.wid && drawWeaponArt(ctx, lk.wid, aFe, aFa, b, time, false))) drawWeapon(ctx, 'blade', aFe, aFa, b, false);
     return { head, hip, handF: aFe, footF: lFe };
   }
 
@@ -246,6 +247,125 @@
     else if (w === 'spear') { ctx.rotate(Math.PI / 2); ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(0, 56); ctx.stroke(); ctx.strokeStyle = '#a0622a'; ctx.lineWidth = 4.5; ctx.stroke(); ctx.fillStyle = '#e6ecf5'; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -86); ctx.lineTo(9, -58); ctx.lineTo(-9, -58); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#d93030'; ctx.fillRect(-6, -58, 12, 6); }
     else if (w === 'cutlass') { ctx.fillStyle = '#e6ecf5'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(6, -4); ctx.quadraticCurveTo(34, -10, 50, 6); ctx.quadraticCurveTo(30, 4, 6, 4); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ffd23d'; ctx.beginPath(); ctx.arc(4, 0, 6, 0, TAU); ctx.fill(); ctx.stroke(); }
     void d; ctx.restore();
+  }
+
+  // ---- v0.8.1 weapon art: Common = chunky cartoon, Rare = glossy arcade, Legendary = elemental + gold trim ----
+  // Each weapon is drawn once into an offscreen sprite (grip at the origin, pointing up) and then just stamped with drawImage,
+  // so a fight costs one drawImage per weapon per frame. Legendary auras are baked as 6 frames, Rare sparkles as 2. No shadowBlur.
+  const WSPEC = {
+    oak_staff: { look: 'staff', r: 'C', head: [0, -64, 12] }, iron_hammer: { look: 'hammer', r: 'C', head: [0, -48, 16] }, hunting_bow: { look: 'bow', r: 'C', head: [0, -18, 26] },
+    twin_daggers: { look: 'dagger', r: 'C', head: [0, -22, 12] }, apprentice_wand: { look: 'wand', r: 'C', head: [0, -32, 8] }, boarding_cutlass: { look: 'cutlass', r: 'C', head: [6, -30, 16] },
+    storm_spear: { look: 'spear', r: 'R', head: [0, -74, 14] }, frost_scythe: { look: 'scythe', r: 'R', head: [-20, -60, 22], ice: true }, titan_maul: { look: 'mace', r: 'R', head: [0, -52, 18] }, gale_bow: { look: 'bow', r: 'R', head: [0, -18, 19] },
+    dragon_fangs: { look: 'fang', r: 'L', head: [0, -26, 10], el: 'fire' }, sun_staff: { look: 'sunstaff', r: 'L', head: [0, -72, 16], el: 'sun' }, void_scythe: { look: 'scythe', r: 'L', head: [-20, -60, 22], el: 'runes' }, thunder_hammer: { look: 'thammer', r: 'L', head: [0, -50, 20], el: 'lightning' },
+  };
+  const WICON = { staff: [1, -10], sunstaff: [1, -18], hammer: [1.25, -14], mace: [1.1, -22], thammer: [1.15, -18], bow: [1.7, -10], dagger: [2.3, -13], fang: [2, -17], wand: [2.3, -17], cutlass: [1.7, -18], spear: [0.95, -19], scythe: [0.95, -10] };
+  const GOLD = '#ffc21a', GOLD_D = '#b07a00';
+  const lin = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
+  // tiered fill: flat for Common, shiny gradient for Rare/Legendary
+  const tf = (c, T, base, x0, y0, x1, y1) => (T === 'C' ? base : lin(c, x0, y0, x1, y1, [shade(base, 0.45), base, shade(base, -0.35)]));
+  const olw = (T) => (T === 'C' ? 4.5 : 3);
+  function pathFill(c, T, fill, draw) { c.beginPath(); draw(); c.fillStyle = fill; c.fill(); c.strokeStyle = OUT; c.lineWidth = olw(T); c.lineJoin = 'round'; c.stroke(); }
+  function shaft(c, T, y0, y1, w, col) { pathFill(c, T, tf(c, T, col, -w / 2, 0, w / 2, 0), () => { c.rect(-w / 2, y1, w, y0 - y1); }); if (T === 'C') { c.fillStyle = shade(col, 0.25); c.fillRect(-w / 2 + 1.5, y1 + 2, 2, y0 - y1 - 4); } }
+  function band(c, T, y, w, h) { pathFill(c, T, T === 'C' ? '#e8d9a8' : lin(c, -w / 2, 0, w / 2, 0, ['#fff1a8', GOLD, GOLD_D]), () => { c.rect(-w / 2, y - h / 2, w, h); }); }
+  function gem(c, x, y, r, col) { c.fillStyle = col; c.strokeStyle = OUT; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * 0.8, y); c.lineTo(x, y + r); c.lineTo(x - r * 0.8, y); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillRect(x - r * 0.3, y - r * 0.5, r * 0.3, r * 0.35); }
+  function shine(c, x0, y0, x1, y1) { c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+  function blade(c, T, pts, col) { pathFill(c, T, tf(c, T, col, -10, 0, 12, 0), () => { c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 4) c.quadraticCurveTo(p[0], p[1], p[2], p[3]); else c.lineTo(p[0], p[1]); } c.closePath(); }); }
+  const WDRAW = {
+    staff(c, T) { shaft(c, T, 52, -58, 7, '#8a5a2a'); band(c, T, 30, 9, 8); band(c, T, -40, 9, 6); pathFill(c, T, '#5aa83a', () => { c.ellipse(-9, -62, 9, 5, -0.5, 0, TAU); }); pathFill(c, T, '#9a6a3a', () => { c.arc(0, -64, 9, 0, TAU); }); c.fillStyle = '#c08a4a'; c.beginPath(); c.arc(-2, -66, 3.5, 0, TAU); c.fill(); },
+    sunstaff(c, T) { shaft(c, T, 54, -56, 7, '#b06a2a'); band(c, T, 34, 10, 9); band(c, T, -48, 11, 8);
+      for (const s of [-1, 1]) pathFill(c, T, lin(c, 0, -50, 0, -80, ['#fff1a8', GOLD, GOLD_D]), () => { c.moveTo(s * 3, -50); c.quadraticCurveTo(s * 18, -62, s * 10, -84); c.quadraticCurveTo(s * 8, -66, s * 2, -58); });
+      const g = c.createRadialGradient(-4, -76, 2, 0, -72, 16); g.addColorStop(0, '#fffbe0'); g.addColorStop(0.5, '#ffd23d'); g.addColorStop(1, '#ff8a1a'); pathFill(c, T, g, () => { c.arc(0, -72, 14, 0, TAU); }); gem(c, 0, -46, 5, '#ff4a1a'); },
+    hammer(c, T) { shaft(c, T, 32, -40, 7, '#7a4a22'); band(c, T, 24, 9, 7); pathFill(c, T, tf(c, T, '#8a94a8', 0, -62, 0, -36), () => { c.rect(-22, -60, 44, 24); }); c.fillStyle = '#b8c2d4'; c.fillRect(-18, -57, 36, 5); pathFill(c, T, '#6a7488', () => { c.rect(-26, -58, 5, 20); c.rect(21, -58, 5, 20); }); },
+    mace(c, T) { shaft(c, T, 34, -38, 7, '#7a4a22'); band(c, T, 26, 10, 8); band(c, T, -36, 10, 6);
+      for (let i = 0; i < 8; i++) { const a = i * TAU / 8; pathFill(c, T, lin(c, 0, -52, Math.cos(a) * 26, -52 + Math.sin(a) * 26, ['#fff6c0', GOLD]), () => { c.moveTo(Math.cos(a - 0.3) * 15, -52 + Math.sin(a - 0.3) * 15); c.lineTo(Math.cos(a) * 27, -52 + Math.sin(a) * 27); c.lineTo(Math.cos(a + 0.3) * 15, -52 + Math.sin(a + 0.3) * 15); }); }
+      const g = c.createRadialGradient(-6, -58, 2, 0, -52, 17); g.addColorStop(0, '#e8f0ff'); g.addColorStop(0.45, '#8a9ab8'); g.addColorStop(1, '#3a4660'); pathFill(c, T, g, () => { c.arc(0, -52, 16, 0, TAU); }); },
+    thammer(c, T) { shaft(c, T, 34, -40, 8, '#4a3a5a'); for (let y = 20; y > -30; y -= 12) band(c, T, y, 10, 4); band(c, T, -40, 13, 8);
+      pathFill(c, T, lin(c, 0, -66, 0, -36, ['#c8d4ea', '#6a7a9a', '#2e3850']), () => { c.moveTo(-26, -64); c.lineTo(26, -64); c.lineTo(30, -50); c.lineTo(26, -36); c.lineTo(-26, -36); c.lineTo(-30, -50); c.closePath(); });
+      pathFill(c, T, lin(c, -26, 0, 26, 0, ['#fff1a8', GOLD, GOLD_D]), () => { c.rect(-28, -54, 56, 7); }); gem(c, 0, -50, 6, '#7ad8ff');
+      c.strokeStyle = '#e8fbff'; c.lineWidth = 2; c.beginPath(); c.moveTo(-18, -60); c.lineTo(-13, -56); c.lineTo(-17, -52); c.moveTo(18, -60); c.lineTo(13, -56); c.lineTo(17, -52); c.stroke(); },
+    bow(c, T) { const wood = T === 'C' ? '#a0622a' : '#2d8bc8';
+      c.lineCap = 'round'; c.strokeStyle = OUT; c.lineWidth = T === 'C' ? 10 : 9; c.beginPath(); c.arc(0, 14, 34, -Math.PI + 0.45, -0.45); c.stroke();
+      c.strokeStyle = T === 'C' ? wood : lin(c, -34, 0, 34, 0, ['#9fe8ff', wood, '#1a4a8a']); c.lineWidth = 5.5; c.stroke();
+      if (T !== 'C') { c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 14, 36, -Math.PI + 0.8, -1.4); c.stroke(); }
+      const ex = Math.cos(0.45) * 34, ey = 14 - Math.sin(0.45) * 34; c.strokeStyle = '#f2f2f2'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-ex, ey); c.lineTo(ex, ey); c.stroke();
+      pathFill(c, T, T === 'C' ? '#5a3416' : lin(c, -5, 0, 5, 0, ['#fff1a8', GOLD, GOLD_D]), () => { c.rect(-5, -24, 10, 14); });
+      if (T !== 'C') { gem(c, -ex, ey, 4, '#9fe8ff'); gem(c, ex, ey, 4, '#9fe8ff'); }
+      c.strokeStyle = OUT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, ey + 2); c.lineTo(0, -34); c.stroke(); c.fillStyle = T === 'C' ? '#cfd6e0' : '#e8fbff'; c.beginPath(); c.moveTo(-4, -32); c.lineTo(0, -40); c.lineTo(4, -32); c.closePath(); c.fill(); c.stroke(); },
+    dagger(c, T) { pathFill(c, T, '#5a3416', () => { c.rect(-3.5, 0, 7, 12); }); pathFill(c, T, '#9aa3b5', () => { c.rect(-9, -4, 18, 5); }); blade(c, T, [[-4, -4], [0, -38], [4, -4]], '#dfe6f0'); shine(c, -1, -8, -0.5, -28); },
+    fang(c, T) { pathFill(c, T, '#5a1a1a', () => { c.rect(-3.5, 0, 7, 12); }); band(c, T, 6, 9, 3); pathFill(c, T, lin(c, -12, 0, 12, 0, ['#fff1a8', GOLD, GOLD_D]), () => { c.moveTo(-12, -2); c.quadraticCurveTo(0, -8, 12, -2); c.lineTo(10, 2); c.lineTo(-10, 2); c.closePath(); });
+      blade(c, T, [[-5, -5], [-14, -26, 2, -44], [-2, -24, 5, -5]], '#ff5a3a'); c.fillStyle = '#ffd23d'; c.beginPath(); c.moveTo(-3, -10); c.quadraticCurveTo(-8, -26, 0, -38); c.quadraticCurveTo(-4, -24, 1, -10); c.fill(); gem(c, 0, -1, 3.5, '#ff2a2a'); },
+    wand(c, T) { shaft(c, T, 6, -26, 5, '#6a3a1a'); band(c, T, 2, 7, 5); const st = (r) => { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; c.lineTo(Math.cos(a) * rr, -32 + Math.sin(a) * rr); } c.closePath(); };
+      st(10); c.fillStyle = '#ffe14a'; c.fill(); c.strokeStyle = OUT; c.lineWidth = olw(T); c.stroke(); c.fillStyle = '#fff6b0'; c.beginPath(); c.arc(-2, -34, 2.5, 0, TAU); c.fill(); },
+    cutlass(c, T) { pathFill(c, T, '#c0392b', () => { c.rect(-3.5, 0, 7, 13); }); pathFill(c, T, '#ffd23d', () => { c.arc(0, 15, 4, 0, TAU); });
+      pathFill(c, T, '#ffd23d', () => { c.moveTo(-12, -2); c.quadraticCurveTo(0, -7, 12, -2); c.lineTo(12, 3); c.quadraticCurveTo(0, 0, -12, 3); c.closePath(); });
+      blade(c, T, [[-5, -3], [-6, -30, 8, -54], [12, -30, 5, -3]], '#e6ecf5'); c.fillStyle = '#b8c2d4'; c.beginPath(); c.moveTo(3, -5); c.quadraticCurveTo(8, -28, 8, -50); c.quadraticCurveTo(5, -26, 1, -5); c.fill(); },
+    spear(c, T) { shaft(c, T, 56, -60, 6, '#a0622a'); band(c, T, -58, 10, 6); band(c, T, 20, 8, 5);
+      blade(c, T, [[-7, -60], [-10, -74, 0, -94], [10, -74, 7, -60]], '#e6ecf5'); shine(c, -2, -64, -1, -86);
+      c.fillStyle = '#3d8bff'; c.strokeStyle = OUT; c.lineWidth = 2; c.beginPath(); c.moveTo(-4, -56); c.quadraticCurveTo(-14, -46, -10, -34); c.lineTo(-4, -44); c.closePath(); c.fill(); c.stroke(); },
+    scythe(c, T, S) { const L = T === 'L'; shaft(c, T, 56, -60, 7, L ? '#2a1a3a' : '#8a5a2a'); band(c, T, -58, 11, 7); band(c, T, 18, 9, 6);
+      blade(c, T, [[2, -62], [-40, -76, -60, -42], [-36, -60, 2, -50]], L ? '#5a2a8a' : '#bfefff');
+      if (L) { c.strokeStyle = GOLD; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -60); c.quadraticCurveTo(-38, -72, -56, -44); c.stroke(); gem(c, 0, -56, 5, '#c98bff'); }
+      else { shine(c, -6, -62, -38, -64); c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(-50, -44); c.lineTo(-44, -50); c.lineTo(-46, -42); c.fill(); } },
+  };
+  function auraFrame(c, sp, k, n) {
+    const [hx, hy, hr] = sp.head; let sd = 97 + k * 31; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const ph = (k / n) * TAU;
+    if (sp.el === 'fire' || sp.el === 'sun') {
+      const cols = sp.el === 'sun' ? ['#ff9a1a', '#ffd23d', '#fff6c0'] : ['#ff3a1a', '#ff8a1a', '#ffe14a'];
+      for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.42, L = hr * (1 + 0.6 * (0.5 + 0.5 * Math.sin(ph + i * 1.7))), bx = hx + Math.cos(a) * hr * 0.7, by = hy + Math.sin(a) * hr * 0.7, tx = bx + Math.cos(a) * L + Math.sin(ph + i) * 3, ty = by + Math.sin(a) * L;
+        for (let j = 0; j < 3; j++) { const w = hr * 0.42 * (1 - j * 0.3), l = 1 - j * 0.25; c.fillStyle = cols[j]; c.globalAlpha = 0.85; c.beginPath(); c.moveTo(bx - Math.sin(a) * w, by + Math.cos(a) * w); c.quadraticCurveTo(bx + Math.cos(a) * L * 0.5 * l - Math.sin(a) * w, by + Math.sin(a) * L * 0.5 * l + Math.cos(a) * w, bx + (tx - bx) * l, by + (ty - by) * l); c.quadraticCurveTo(bx + Math.cos(a) * L * 0.5 * l + Math.sin(a) * w, by + Math.sin(a) * L * 0.5 * l - Math.cos(a) * w, bx + Math.sin(a) * w, by - Math.cos(a) * w); c.closePath(); c.fill(); } }
+      c.globalAlpha = 1; for (let i = 0; i < 5; i++) { c.fillStyle = cols[2]; c.beginPath(); c.arc(hx + (rnd() - 0.5) * hr * 3, hy - hr - rnd() * hr * 1.6, 1.5 + rnd() * 1.5, 0, TAU); c.fill(); }
+    } else if (sp.el === 'lightning') {
+      for (let i = 0; i < 4; i++) { const a = rnd() * TAU; let x = hx + Math.cos(a) * hr * 0.9, y = hy + Math.sin(a) * hr * 0.9; const pts = [[x, y]];
+        for (let j = 0; j < 4; j++) { x += Math.cos(a) * hr * 0.45 + (rnd() - 0.5) * hr * 0.7; y += Math.sin(a) * hr * 0.45 + (rnd() - 0.5) * hr * 0.7; pts.push([x, y]); }
+        for (const [w, col] of [[7, 'rgba(122,216,255,0.35)'], [3.2, '#9fe8ff'], [1.4, '#ffffff']]) { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'miter'; c.beginPath(); pts.forEach((p, q) => (q ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); } }
+      let x = 4, y = 20; c.strokeStyle = '#c98bff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y); for (let j = 0; j < 5; j++) { x = 4 + (rnd() - 0.5) * 12; y -= 10; c.lineTo(x, y); } c.stroke();
+    } else if (sp.el === 'runes') {
+      const G = [[[0, -1, 0, 1], [0, -1, 0.7, -0.4], [0.7, -0.4, 0, 0.1]], [[-0.6, -1, -0.6, 1], [-0.6, -0.3, 0.6, -1], [-0.6, -0.3, 0.6, 1]], [[-0.6, -1, 0.6, 1], [0.6, -1, -0.6, 1]], [[0, -1, 0, 1], [-0.6, -0.5, 0.6, -0.5], [-0.6, 0.3, 0.6, 0.3]], [[-0.5, -1, 0.5, -0.2], [0.5, -0.2, -0.5, 0.6], [-0.5, 0.6, 0.5, 1]]];
+      for (let i = 0; i < 5; i++) { const a = ph * 0.5 + i * TAU / 5, rx = hx + Math.cos(a) * hr * 1.8, ry = hy + Math.sin(a) * hr * 1.5, s = hr * 0.32, al = 0.55 + 0.45 * Math.sin(ph + i * 1.3);
+        for (const [w, col] of [[5, 'rgba(180,107,255,0.35)'], [2, '#e9d2ff']]) { c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); G[i].forEach((l) => { c.moveTo(rx + l[0] * s, ry + l[1] * s); c.lineTo(rx + l[2] * s, ry + l[3] * s); }); c.stroke(); } }
+      c.globalAlpha = 1;
+    }
+  }
+  function sparkleFrame(c, sp, k) { const [hx, hy, hr] = sp.head, pos = k ? [[1.4, -0.9], [-1.3, 0.4], [0.3, 1.5]] : [[-1.2, -1.1], [1.3, 0.6], [-0.2, -1.8]];
+    pos.forEach(([dx, dy], i) => { const x = hx + dx * hr, y = hy + dy * hr, s = (i ? 4 : 6); c.fillStyle = i === 1 ? '#c98bff' : '#ffffff'; c.beginPath(); for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4, r = j % 2 ? s * 0.28 : s; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); c.fill(); }); }
+  function glowUnder(c, sp) { const [hx, hy, hr] = sp.head, col = sp.r === 'R' ? '61,139,255' : sp.el === 'runes' ? '180,107,255' : sp.el === 'lightning' ? '122,216,255' : '255,150,30', R = hr * (sp.r === 'R' ? 2.3 : 2.8);
+    const g = c.createRadialGradient(hx, hy, 1, hx, hy, R); g.addColorStop(0, 'rgba(' + col + ',0.75)'); g.addColorStop(0.5, 'rgba(' + col + ',0.28)'); g.addColorStop(1, 'rgba(' + col + ',0)'); c.fillStyle = g; c.beginPath(); c.arc(hx, hy, R, 0, TAU); c.fill(); }
+  const WBOX = [-75, -115, 75, 70], WRES = 2;
+  const wCache = {};
+  function weaponFrames(id) {
+    if (wCache[id]) return wCache[id];
+    const sp = WSPEC[id]; if (!sp || typeof document === 'undefined') return null;
+    const n = sp.r === 'L' ? 6 : sp.r === 'R' ? 2 : 1, frames = [];
+    for (let k = 0; k < n; k++) {
+      const cv = document.createElement('canvas'); cv.width = (WBOX[2] - WBOX[0]) * WRES; cv.height = (WBOX[3] - WBOX[1]) * WRES;
+      const c = cv.getContext('2d'); c.scale(WRES, WRES); c.translate(-WBOX[0], -WBOX[1]);
+      if (sp.r !== 'C') glowUnder(c, sp);
+      if (sp.r === 'L') { c.save(); c.globalAlpha = 0.9; auraFrame(c, sp, k, n); c.restore(); }
+      c.save(); WDRAW[sp.look](c, sp.r, sp); c.restore();
+      if (sp.r === 'R') sparkleFrame(c, sp, k);
+      if (sp.r === 'L' && (sp.el === 'lightning' || sp.el === 'runes')) { c.save(); c.globalAlpha = 0.6; auraFrame(c, sp, (k + 3) % n, n); c.restore(); }
+      frames.push(cv);
+    }
+    return (wCache[id] = { frames, fps: sp.r === 'L' ? 10 : 3 });
+  }
+  // stamp in the hand (same frame of reference as the older drawWeapon)
+  function drawWeaponArt(ctx, id, e, a, b, time, back) {
+    const W = weaponFrames(id); if (!W) return false;
+    const f = W.frames[Math.floor((time || 0) * W.fps) % W.frames.length];
+    ctx.save(); ctx.translate(e[0], e[1]); ctx.rotate(-a + Math.PI); const s = 0.9; ctx.scale(s, s);
+    if (back) ctx.globalAlpha *= 0.82;
+    ctx.drawImage(f, WBOX[0], WBOX[1], WBOX[2] - WBOX[0], WBOX[3] - WBOX[1]); ctx.restore(); return true;
+  }
+  // card icon: diagonal, fitted, cached as a data URL
+  const iconCache = {};
+  function weaponIcon(id, px) {
+    px = px || 96; const key = id + px; if (iconCache[key]) return iconCache[key];
+    const W = weaponFrames(id); if (!W) return '';
+    const cv = document.createElement('canvas'); cv.width = cv.height = px; const c = cv.getContext('2d');
+    const ic = WICON[WSPEC[id].look] || [1, 0], k = px / 175 * ic[0]; c.translate(px / 2, px / 2); c.rotate(Math.PI / 4); c.scale(k, k); c.translate(0, -ic[1]);
+    c.drawImage(W.frames[0], WBOX[0], WBOX[1], WBOX[2] - WBOX[0], WBOX[3] - WBOX[1]);
+    return (iconCache[key] = cv.toDataURL());
   }
 
   function drawHat(ctx, lk, r) {
@@ -479,5 +599,5 @@
     return (outfitCache[def.id] = Object.assign({}, def, { look: lk }));
   }
 
-  window.BBArt = { outfitDef, drawFighter, targetPose, smoothPose, POSES, ARENAS, drawArena, ease, shade, OUT };
+  window.BBArt = { weaponIcon, weaponFrames, WSPEC, outfitDef, drawFighter, targetPose, smoothPose, POSES, ARENAS, drawArena, ease, shade, OUT };
 })();
