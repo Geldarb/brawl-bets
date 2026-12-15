@@ -71,7 +71,7 @@
   function buildDef(c, tacticKey, oppTend, now) {
     const base = R[C.STYLES.find((s) => s.k === c.style).a], uf = ufBlock(c, tacticKey, oppTend), P = PERS[c.pers] || PERS.calm;
     return { id: 'uf', idx: -1, name: c.name, title: evoTitle(c), style: base.style, magic: base.magic, behave: uf.far > 0.62 ? 'keepaway' : uf.ag > 0.75 ? 'aggressive' : uf.ag < 0.45 ? 'defensive' : 'balanced',
-      aggr: uf.ag, stats: capped(effStats(c, now)), light: base.light, heavy: base.heavy, sp: base.sp, extra: [], perks: {}, look: C.lookOf(c), uf, winPose: P.pose, taunts: P.taunts };
+      aggr: uf.ag, stats: capped(effStats(c, now)), light: base.light, heavy: base.heavy, sp: base.sp, extra: (base.extra || []).slice(), perks: {}, look: C.lookOf(c), uf, winPose: P.pose, taunts: P.taunts };
   }
   // ---- opponents ----
   const tendOf = (d) => (Sim.isRanged(d) ? 'zoner' : d.aggr >= 0.68 ? 'rusher' : d.aggr <= 0.56 ? 'turtle' : 'allround');

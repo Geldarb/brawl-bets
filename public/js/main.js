@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.8.2';
+  const VERSION = '0.8.3';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -47,6 +47,16 @@
     if (save.h2h) { const n = {}; Object.keys(save.h2h).forEach((k) => { const [x, y] = k.split('-').map(Number), a = mv(x), b = mv(y), v = save.h2h[k]; n[Math.min(a, b) + '-' + Math.max(a, b)] = a <= b ? v : [v[1], v[0]]; }); save.h2h = n; }
     if (save.champ && save.champ.opp && save.champ.opp.idx === 16) save.champ.opp.idx = Sim.BOSS_IDX;
     if (save.champ && save.champ.paths) save.champ.paths.forEach((p) => { if (p.opp && p.opp.idx === 16) p.opp.idx = Sim.BOSS_IDX; });
+    save.rosterN = R.length; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
+  }
+  if (save.rosterN && save.rosterN < R.length && save.rosterN >= 25) { // v0.8.3: three fighters inserted before the boss, old boss index 24 moves to BOSS_IDX
+    const oldB = save.rosterN - 1, mv = (i) => (i === oldB ? Sim.BOSS_IDX : i);
+    (save.history || []).forEach((h) => { h.a = mv(h.a); h.b = mv(h.b); });
+    if (save.h2h) { const n = {}; Object.keys(save.h2h).forEach((k) => { const [x, y] = k.split('-').map(Number), a = mv(x), b = mv(y); n[Math.min(a, b) + '-' + Math.max(a, b)] = save.h2h[k]; }); save.h2h = n; }
+    const fixC = (c) => { if (!c) return; if (c.opp && c.opp.idx === oldB) c.opp.idx = Sim.BOSS_IDX; if (c.paths) c.paths.forEach((q) => { if (q.opp && q.opp.idx === oldB) q.opp.idx = Sim.BOSS_IDX; }); };
+    const fixU = (c) => { if (!c) return; if (c.opp && c.opp.idx === oldB) c.opp.idx = Sim.BOSS_IDX; if (c.rival && c.rival.idx === oldB) c.rival.idx = Sim.BOSS_IDX; };
+    fixC(save.champ); (save.champSlots || []).forEach(fixC);
+    fixU(save.uf); (save.ufSlots || []).forEach(fixU);
     save.rosterN = R.length; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
   }
   function syncSlots() { if (save.champSlots) save.champSlots[save.champActive | 0] = save.champ || null; if (save.ufSlots) save.ufSlots[save.ufActive | 0] = save.uf || null; }
@@ -442,7 +452,7 @@
       const [sx, sy] = toS(pos[i].x, pos[i].y);
       if (d.look.aura) { const g = ctx.createRadialGradient(sx, sy - 100 * scale, 10, sx, sy - 100 * scale, 130 * scale); g.addColorStop(0, d.look.aura + '88'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(time * 3); ctx.beginPath(); ctx.arc(sx, sy - 100 * scale, 130 * scale, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
       if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, true);
-      Art.drawFighter(ctx, d, disp[i], sx, sy, scale, f.face, { alpha: f.alpha, shadowY: groundY, time });
+      Art.drawFighter(ctx, d, disp[i], sx, sy, scale, f.face, { alpha: f.alpha, shadowY: groundY, time, fs: f });
       if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, false);
       drawSpecialFx(f, pos[i], pos[1 - i], toS, scale, time);
       if (f.state === 'attack' && f.move && f.move.sig && !(f.move.cos && f.move.cos.trail === 'none') && Math.random() < Math.min(1, dt * 60 * 0.8)) sigParticles(f.move, pos[i].x, f.move.colour || f.def.sp.colour);
@@ -496,6 +506,9 @@
       for (let i = 0; i < 4; i++) { const lx = (-22 + i * 13) * s, sw = Math.sin(time * 22 + i * 1.6) * 6 * s; ctx.beginPath(); ctx.moveTo(lx, bob + 10 * s); ctx.lineTo(lx + sw, bob + 30 * s); ctx.stroke(); }
       ctx.fillStyle = '#16121f'; ctx.beginPath(); ctx.arc(30 * s, bob - 3 * s, 2.5 * s, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
+    else if (k === 'bomb') { ctx.rotate(time * 6 * d); ctx.fillStyle = '#2b2b3a'; ctx.strokeStyle = '#16121f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 13 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(-4 * s, -5 * s, 4 * s, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#c8a060'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, -13 * s); ctx.quadraticCurveTo(8 * s, -20 * s, 4 * s, -26 * s); ctx.stroke(); ctx.fillStyle = (Math.floor(time * 20) % 2) ? '#fff36b' : '#ff7a1a'; ctx.beginPath(); ctx.arc(4 * s, -27 * s, 4 * s, 0, Math.PI * 2); ctx.fill(); }
+    else if (k === 'rocket') { ctx.fillStyle = 'rgba(255,160,60,0.7)'; ctx.beginPath(); ctx.moveTo(-16 * s, -6 * s); ctx.lineTo(-40 * s - Math.sin(time * 40) * 8 * s, 0); ctx.lineTo(-16 * s, 6 * s); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#7a8a3a'; ctx.strokeStyle = '#16121f'; ctx.lineWidth = 3; ctx.fillRect(-18 * s, -7 * s, 32 * s, 14 * s); ctx.strokeRect(-18 * s, -7 * s, 32 * s, 14 * s); ctx.fillStyle = '#d93030'; ctx.beginPath(); ctx.moveTo(14 * s, -7 * s); ctx.lineTo(26 * s, 0); ctx.lineTo(14 * s, 7 * s); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    else if (k === 'chair') { ctx.rotate(time * 10); ctx.strokeStyle = '#16121f'; ctx.lineWidth = 3; ctx.fillStyle = '#2a2a33'; ctx.beginPath(); ctx.arc(-4 * s, 4 * s, 18 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.strokeStyle = '#b9c3d6'; ctx.lineWidth = 2; for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3; ctx.beginPath(); ctx.moveTo(-4 * s, 4 * s); ctx.lineTo(-4 * s + Math.cos(a) * 15 * s, 4 * s + Math.sin(a) * 15 * s); ctx.stroke(); } ctx.strokeStyle = '#16121f'; ctx.lineWidth = 3; ctx.fillStyle = '#c0392b'; ctx.fillRect(-16 * s, -18 * s, 26 * s, 12 * s); ctx.strokeRect(-16 * s, -18 * s, 26 * s, 12 * s); ctx.fillStyle = '#8e2a22'; ctx.fillRect(-20 * s, -32 * s, 6 * s, 26 * s); ctx.strokeRect(-20 * s, -32 * s, 6 * s, 26 * s); }
     else glow(26 * s, col);
     ctx.restore();
   }

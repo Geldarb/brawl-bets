@@ -5,7 +5,7 @@
   const STYLES = [
     ['brawler', 'Brawler', 0], ['kicker', 'Kicker', 1], ['grappler', 'Grappler', 2], ['ninja', 'Ninja', 3], ['beast', 'Beast', 4], ['boxer', 'Boxer', 5],
     ['archer', 'Archer', 8], ['mage', 'Mage', 9], ['summoner', 'Summoner', 10], ['staff', 'Staff Fighter', 12], ['blade', 'Blade Dancer', 13], ['storm', 'Storm Witch', 14],
-    ['sumo', 'Sumo', 16], ['robot', 'Battle Robot', 17], ['pirate', 'Pirate', 18], ['luchador', 'Luchador', 19], ['frost', 'Frost Mage', 20], ['capoeira', 'Capoeira', 21], ['drunken', 'Drunken Master', 22], ['wrangler', 'Wrangler', 23],
+    ['sumo', 'Sumo', 16], ['robot', 'Battle Robot', 17], ['pirate', 'Pirate', 18], ['luchador', 'Luchador', 19], ['frost', 'Frost Mage', 20], ['capoeira', 'Capoeira', 21], ['demo', 'Demolition', 24], ['handstand', 'Handstand Fighter', 25], ['minigunner', 'Minigunner', 26], ['drunken', 'Drunken Master', 22], ['wrangler', 'Wrangler', 23],
     ['necro', 'Necromancer', 15, true], ['warlord', 'Warlord', Sim.BOSS_IDX, true],
   ].map(([k, n, a, legacy]) => ({ k, n, a, legacy: !!legacy }));
   const BEHAVES = [['aggressive', 'Aggressive', 'Charges in and keeps swinging'], ['defensive', 'Defensive', 'Blocks a lot, punishes mistakes'], ['keepaway', 'Keep-away', 'Backs off and fights at range']].map(([k, n, d]) => ({ k, n, d }));
@@ -29,6 +29,10 @@
       belt: a.belt ? acc : null, band: a.band ? acc : null, bandAll: !!a.band, cape: a.cape ? acc : null, weapon: L.weapon || null, aura: a.aura ? acc : null, patch: !!a.patch };
     if (L.hair === 'mask') lk.band = main;
     const W = c.weapon && WEAPON[c.weapon]; if (W) { lk.weapon = W.look; lk.wid = W.id; lk.wglow = null; }
+    // v0.8.3 style traits
+    if (c.style === 'demo') { lk.goggles = true; lk.bombBelt = true; }
+    if (c.style === 'handstand') lk.handstand = true;
+    if (c.style === 'minigunner') { lk.wheelchair = true; lk.shades = true; }
     if (L.top === 'gi') { lk.top = main; lk.sleeve = main; } else if (L.top === 'tank') { lk.top = main; lk.sleeve = 'skin'; } else if (L.top === 'bare') { lk.top = 'skin'; lk.sleeve = 'skin'; } else { lk.top = main; lk.sleeve = main; lk.robe = main; }
     if (L.bottom === 'trousers') { lk.pants = main; lk.shin = 'pants'; lk.feet = 'skin'; } else if (L.bottom === 'shorts') { lk.pants = main; lk.shin = 'skin'; lk.feet = '#2a2a33'; } else { lk.pants = main; lk.shin = '#3a2a20'; lk.feet = '#3a2a20'; }
     if (L.top === 'bare' && L.bottom === 'trousers') lk.pants = main;
@@ -44,7 +48,7 @@
     const SG = c.sigs && c.sigs.length ? sigDefs(c) : null;
     return { id: 'champ', idx: -1, name: c.name, title: STYLES.find((s) => s.k === c.style).n, style: base.style, magic: base.magic, behave: c.behave,
       aggr: c.behave === 'aggressive' ? 0.85 : c.behave === 'defensive' ? 0.45 : base.aggr, stats, light: base.light, heavy: base.heavy,
-      extra: (c.moves || []).map(moveOf).concat(W ? [weaponMove(W)] : []), perks, wp: W ? wpOf(W) : undefined, look: lookOf(c), sp: (SG && SG.sp) || (c.sig ? sigMove(c.sig) : base.sp), sigs: SG && SG.sigs.length ? SG.sigs : undefined };
+      extra: (base.extra || []).concat((c.moves || []).map(moveOf)).concat(W ? [weaponMove(W)] : []), perks, wp: W ? wpOf(W) : undefined, look: lookOf(c), sp: (SG && SG.sp) || (c.sig ? sigMove(c.sig) : base.sp), sigs: SG && SG.sigs.length ? SG.sigs : undefined };
   }
   // ---- v0.7 weapons: stats, a new look and a unique special (a cooldown move), in three rarities ----
   // v0.8: every weapon has its own perks (more and stronger at higher rarity). spd = walk speed, crit = crit chance (x1.6), ls = lifesteal, reach = melee reach, brk = armour break (blocked hits hurt more), stn = extra hit-stun

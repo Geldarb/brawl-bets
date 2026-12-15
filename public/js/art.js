@@ -108,7 +108,7 @@
     }
     if (st === 'attack') {
       const mv = f.move; if (!mv) return copyPose(POSES.idle);
-      const pair = mv.type ? SPECIAL_ANIM[mv.type] : ANIM[mv.anim];
+      const pair = (mv.type && SPECIAL_ANIM[mv.type]) || ANIM[mv.anim] || ANIM.punch;
       const W = POSES[pair[0]], Hh = POSES[pair[1]];
       const [su, ac, rc] = f.pd;
       if (f.phase === 'startup') return lerpPose(POSES.idle, W, ease.outCubic(clamp((f.t + sub) / su, 0, 1)));
@@ -155,7 +155,8 @@
   function colourOf(look, key) { const v = look[key]; return v === 'skin' ? look.skin : v === 'pants' ? look.pants : v; }
 
   // Draw a fighter facing right in local space; origin = feet on ground. Units ~ world units.
-  function drawFighterLocal(ctx, def, pose, time) {
+  function drawFighterLocal(ctx, def, pose, time, opts) {
+    opts = opts || {};
     const lk = def.look, h = lk.height || 1, b = lk.build || 1, str = lk.stretchy ? 1.18 : 1;
     const TH = 44 * h, SH = 44 * h, TOR = 56 * h, UA = 31 * h * str, FA = 29 * h * str, HR = 19 * Math.sqrt(h);
     const ext = (l) => TH * Math.cos(l[0]) + SH * Math.cos(l[0] + l[1]);
@@ -196,6 +197,8 @@
       seg(ctx, j[0], j[1], e[0], e[1], legW * 0.88, shade(shin, k));
       foot(e, a, shade(feet, k));
     };
+    const fs = opts.fs || {};
+    if (lk.wheelchair && !fs.noChair) drawChair(ctx, lk, time, false);
     if (lk.cape) { const fl = Math.sin(time * 4) * 6; ctx.fillStyle = lk.cape; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sh[0] - 4, sh[1] - 4); ctx.quadraticCurveTo(sh[0] - 34 - fl, (sh[1] + hip[1]) / 2, -40 - fl * 1.5, -8); ctx.lineTo(-6, -14); ctx.quadraticCurveTo(hip[0] - 8, hip[1], sh[0] + 6, sh[1]); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     if (lk.weapon === 'blades' && !(lk.wid && drawWeaponArt(ctx, lk.wid, aBe, aBa, b, time, true))) drawWeapon(ctx, 'blade', aBe, aBa, b, true);
     drawArm(aBj, aBe, true);
@@ -421,6 +424,9 @@
     if (st === 'monk') { ctx.fillStyle = '#ff5a3c'; ctx.beginPath(); ctx.arc(r * 0.1, -r * 0.55, 3, 0, TAU); ctx.fill(); ctx.strokeStyle = shade(lk.skin, -0.3); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.3); ctx.lineTo(-r * 0.1, -r * 0.3); ctx.stroke(); }
     if (lk.band && (st === 'spiky' || (lk.bandAll && st !== 'ninja'))) { ctx.strokeStyle = OUT; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(0, 0, r * 0.98, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); ctx.strokeStyle = lk.band; ctx.lineWidth = 4.5; ctx.stroke(); }
     if (lk.hat) drawHat(ctx, lk, r);
+    if (lk.goggles) { ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-r * 1.0, -r * 0.3); ctx.lineTo(r * 1.0, -r * 0.35); ctx.stroke(); for (const gx of [r * 0.05, r * 0.62]) { ctx.fillStyle = '#9fe8ff'; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(gx, -r * 0.32, r * 0.27, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(gx - r * 0.08, -r * 0.4, r * 0.08, 0, TAU); ctx.fill(); } }
+    if (lk.shades) { ctx.fillStyle = '#16121f'; ctx.beginPath(); ctx.moveTo(-r * 0.1, -r * 0.42); ctx.lineTo(r * 0.95, -r * 0.45); ctx.lineTo(r * 0.9, -r * 0.12); ctx.lineTo(r * 0.05, -r * 0.1); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(r * 0.55, -r * 0.4, r * 0.18, r * 0.08); }
+    if (lk.bombBelt) { /* drawn on body by caller hook */ }
     if (st === 'hood' || st === 'skullhood') { ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.05, r * 1.32, -1.2, 1.3); ctx.stroke(); }
     if (st === 'skullhood') { ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(r * 0.45, -r * 0.15, r * 0.26, 0, TAU); ctx.fill(); ctx.fillStyle = '#9dff6a'; ctx.beginPath(); ctx.arc(r * 0.48, -r * 0.15, r * 0.09, 0, TAU); ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(r * (0.2 + i * 0.18), r * 0.35); ctx.lineTo(r * (0.2 + i * 0.18), r * 0.6); ctx.stroke(); } ctx.restore(); return; }
     if (st === 'helm') { ctx.fillStyle = '#ff3d6a'; ctx.shadowColor = '#ff3d6a'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.ellipse(r * 0.5, -r * 0.05, r * 0.25, r * 0.1, 0, 0, TAU); ctx.fill(); ctx.shadowBlur = 0; ctx.restore(); return; }
@@ -442,6 +448,33 @@
     ctx.restore();
   }
 
+
+  // v0.8.3 wheelchair (drawn behind the fighter)
+  function drawChair(ctx, lk, time, floor) {
+    ctx.save(); ctx.strokeStyle = OUT; ctx.lineWidth = 3;
+    const wheel = (x, y, r) => { ctx.fillStyle = '#2a2a33'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke(); ctx.strokeStyle = '#b9c3d6'; ctx.lineWidth = 2; for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + time * 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.85, y + Math.sin(a) * r * 0.85); ctx.stroke(); } ctx.strokeStyle = OUT; ctx.lineWidth = 3; ball(ctx, x, y, r * 0.2, '#d9dee8'); };
+    wheel(-30, -27, 27); wheel(24, -12, 12);
+    ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(-34, -52); ctx.lineTo(22, -52); ctx.lineTo(24, -38); ctx.lineTo(-34, -40); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#8e2a22'; ctx.fillRect(-40, -92, 8, 44); ctx.strokeRect(-40, -92, 8, 44);
+    ctx.restore();
+  }
+  // v0.8.3 extras drawn in front: bomb belt, minigun, singe smoke, loose chair
+  function drawV83Front(ctx, def, opts, time) {
+    const lk = def.look, fs = opts.fs || {};
+    ctx.save(); ctx.strokeStyle = OUT; ctx.lineWidth = 3;
+    if (lk.bombBelt) {
+      ctx.fillStyle = '#4a3020'; ctx.fillRect(-22, -104, 44, 9); ctx.strokeRect(-22, -104, 44, 9);
+      for (let i = 0; i < 3; i++) { const x = -14 + i * 14; ctx.fillStyle = '#d93030'; ctx.fillRect(x - 4, -100, 8, 18); ctx.strokeRect(x - 4, -100, 8, 18); ctx.strokeStyle = '#ffd23d'; ctx.beginPath(); ctx.moveTo(x, -100); ctx.quadraticCurveTo(x + 4, -106, x + 1, -110); ctx.stroke(); ctx.strokeStyle = OUT; }
+    }
+    if (lk.wheelchair && !fs.noChair) {
+      ctx.fillStyle = '#4b5566'; ctx.fillRect(14, -80, 46, 12); ctx.strokeRect(14, -80, 46, 12);
+      ctx.fillStyle = '#2a2a33'; for (let i = 0; i < 3; i++) ctx.fillRect(56, -79 + i * 4, 10, 2.5);
+      ctx.fillStyle = '#6b7686'; ctx.fillRect(20, -68, 12, 12); ctx.strokeRect(20, -68, 12, 12);
+    }
+    if (fs.singed) { ctx.fillStyle = 'rgba(90,90,100,0.55)'; for (let i = 0; i < 3; i++) { const t = (time * 0.8 + i * 0.33) % 1; ctx.beginPath(); ctx.arc(-10 + i * 12 + Math.sin(time * 3 + i) * 4, -150 - t * 40, 7 + t * 8, 0, TAU); ctx.fill(); } ctx.fillStyle = 'rgba(30,30,30,0.35)'; ctx.beginPath(); ctx.ellipse(0, -120, 26, 40, 0, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+
   // Draw a fighter in screen space.
   function drawFighter(ctx, def, pose, sx, sy, scale, face, opts) {
     opts = opts || {};
@@ -457,8 +490,10 @@
     let sxScale = face;
     if (pose.spin !== undefined) sxScale *= Math.cos(pose.spin * 2.2) >= 0 ? Math.max(0.25, Math.cos(pose.spin * 2.2)) : Math.min(-0.25, Math.cos(pose.spin * 2.2));
     ctx.scale(sxScale * scale, scale);
+    if (def.look.handstand && !(opts.fs && false)) { const hh = 150 * (def.look.height || 1); ctx.translate(0, -hh); ctx.rotate(Math.PI); pose = Object.assign({}, pose, { armF: [2.95, 0.05], armB: [3.25, 0.05] }); }
     if (pose.rot) { const pivotY = -60 * (def.look.height || 1); if (Math.abs(pose.rot) > 1.6) { ctx.translate(0, pivotY); ctx.rotate(pose.rot); ctx.translate(0, -pivotY); } else { ctx.rotate(pose.rot); } }
-    const pts = drawFighterLocal(ctx, def, pose, opts.time || 0);
+    const pts = drawFighterLocal(ctx, def, pose, opts.time || 0, opts);
+    if (!def.look.handstand) drawV83Front(ctx, def, opts, opts.time || 0);
     ctx.restore();
     return pts;
   }

@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.BBSim = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIM_VERSION = 8;
+  const SIM_VERSION = 9;
   const FPS = 60, ROUND_TICKS = 30 * FPS, WALL_L = 70, WALL_R = 730, MIN_GAP = 54;
   const INTRO_T = 120, ROUND_END_T = 170, MAX_ROUNDS = 7, FAR = 220;
 
@@ -168,6 +168,23 @@
       light: L({ name: 'Spur Kick', anim: 'kick' }), heavy: H({ name: 'Lasso Lash', anim: 'chop', range: 118, dmg: 9 }),
       sp: Object.assign(S('grab', 'Hogtie Throw', '#c8742a'), { range: 96 }),
       look: { skin: '#f0b98a', hair: '#c8742a', hairStyle: 'cowboy', hat: '#f7f4ea', top: '#3a7ad8', sleeve: '#3a7ad8', pants: '#3a4a7a', shin: '#5a3a1a', feet: '#5a3a1a', glove: '#8a5a32', belt: '#ffd23d', band: '#d93030', build: 0.95, height: 1 } },
+    // ---- v0.8.3 ----
+    { id: 'kaboom', name: 'Sparky Kaboom', title: 'Cartoon Demolition Maniac', style: 'ranged', blurb: 'Goggled lunatic who lobs fizzing bombs. Fires an RPG rocket, and once a round sets off a huge self-destruct blast, then falls over singed and smoking.',
+      stats: { power: 5.5, speed: 5.5, defence: 5, hp: 5.5, special: 6.5 }, aggr: 0.55,
+      light: PR({ name: 'Lobbed Bomb', anim: 'cast', proj: 'bomb', noClash: true, dmg: 4.5, speed: 8, startup: 12 }), heavy: PR({ name: 'Dynamite Bundle', anim: 'cast', proj: 'bomb', noClash: true, dmg: 8, speed: 6.5, startup: 18, recovery: 22, size: 38 }),
+      sp: Object.assign(S('projectile', 'RPG Rocket', '#ff5a2a'), { proj: 'rocket', speed: 10, dmg: 14 }),
+      extra: [Object.assign(S('nova', 'Self-Destruct', '#ffb02a'), { selfDestruct: true, dmg: 7, range: 150 })],
+      look: { skin: '#f0b98a', hair: '#3a2a1a', hairStyle: 'bald', hat: '#d93030', top: '#ff8a1a', sleeve: '#ff8a1a', pants: '#3a4a7a', shin: '#3a4a7a', feet: '#5a3a1a', glove: '#f7f4ea', belt: '#5a3a1a', band: null, build: 1.08, height: 0.98, goggles: true, bombBelt: true } },
+    { id: 'lotus', name: 'Lotus Moreno', title: 'Upside-Down Handstand Fighter', blurb: 'Fights entirely on her hands. Every attack is a leg kick or spin, finished with the Whirlwind Lotus.',
+      stats: { power: 4.5, speed: 7.5, defence: 4, hp: 4.5, special: 5 }, aggr: 0.74,
+      light: L({ name: 'Handstand Kick', anim: 'kick', range: 82, dmg: 4.5 }), heavy: H({ name: 'Inverted Spin Heel', anim: 'highkick', range: 100 }),
+      sp: S('spin', 'Whirlwind Lotus', '#ff4fd8'),
+      look: { skin: '#b5764a', hair: '#1b1430', hairStyle: 'ponytail', top: '#ff4fd8', sleeve: 'skin', pants: '#2ad4c8', shin: '#2ad4c8', feet: 'skin', glove: '#b5764a', belt: '#ffd23d', band: '#ffd23d', build: 0.88, height: 1, handstand: true } },
+    { id: 'ironside', name: 'Rex Ironside', title: 'Wheelchair Minigunner', style: 'ranged', blurb: 'Unstoppable minigunner. Bursts of fire from the chair, and a special that hurls the wheelchair itself. Then he fights on with his fists from the floor until it rolls back.',
+      stats: { power: 5.5, speed: 5, defence: 6, hp: 6, special: 5.5 }, aggr: 0.6,
+      light: Object.assign(S('barrage', 'Minigun Burst', '#ffd23d'), { type: undefined, proj: 'bullet', noClash: true, dmg: 1.7, startup: 8, active: 16, recovery: 18, shots: [1, 6, 11], size: 20 }), heavy: Object.assign(S('barrage', 'Heavy Minigun Volley', '#ffd23d'), { type: undefined, proj: 'bullet', noClash: true, dmg: 2.2, startup: 12, active: 22, recovery: 24, shots: [1, 6, 11, 16], size: 22 }),
+      sp: Object.assign(S('projectile', 'Wheelchair Toss', '#9fd8ff'), { proj: 'chair', dmg: 16, speed: 8, size: 44, chairThrow: true }),
+      look: { skin: '#8a5a3a', hair: '#111', hairStyle: 'bald', top: '#3f5a3a', sleeve: 'skin', pants: '#4a4a55', shin: '#4a4a55', feet: '#1a1a22', glove: '#2a2a33', belt: '#2a2a33', band: '#d93030', build: 1.2, height: 1, wheelchair: true, shades: true } },
     // ---- secret boss ----
     { id: 'kaiser', name: 'Eclipse Kaiser', title: 'Tyrant of the Black Sun', style: 'mixed', boss: true, blurb: 'Secret boss. Armoured, enormous and wreathed in dark fire.',
       stats: { power: 6, speed: 6, defence: 6, hp: 7, special: 6 }, aggr: 0.7,
@@ -221,7 +238,7 @@
   function newFighter(spec, side) {
     const def = typeof spec === 'number' ? ROSTER[spec] : spec, idx = typeof spec === 'number' ? spec : (def.idx === undefined ? -1 : def.idx);
     const pk = def.perks || {}, hpMul = (pk.glassCannon ? 0.7 : 1) * (pk.colossus ? 1.3 : 1);
-    return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
+    return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
       hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
       walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.wp && def.wp.spd ? 1 + def.wp.spd : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0, combo: 0, lowUsed: false, chainQ: null, burnT: 0, burnD: 0, slowT: 0, brkT: 0, shieldT: 0, sigUses: [0, 0, 0] };
@@ -243,7 +260,7 @@
   function resetRound(m) {
     for (const f of m.f) {
       Object.assign(f, { x: f.side === 0 ? 300 : 500, y: 0, vx: 0, face: f.side === 0 ? 1 : -1, hp: f.maxHp, meter: 0,
-        state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1, seenAtk: -1, seenProj: -1, roundDmgTaken: 0, swUsed: false, cd: [0, 0, 0, 0, 0, 0], combo: 0, lowUsed: false, chainQ: null, burnT: 0, slowT: 0, brkT: 0, shieldT: 0 });
+        state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1, seenAtk: -1, seenProj: -1, roundDmgTaken: 0, swUsed: false, cd: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], combo: 0, lowUsed: false, chainQ: null, burnT: 0, slowT: 0, brkT: 0, shieldT: 0, sdUsed: false, noChair: false, chairT: 0, singed: false });
       if (f.pk.battleFocus) f.meter = 40;
     }
     m.projectiles.length = 0; m.clock = 0;
@@ -269,11 +286,12 @@
     const mv = kind === 'special' ? f.def.sp : kind === 'extra' ? f.def.extra[xi] : kind === 'sig' ? f.def.sigs[xi].mv : kind === 'chain' ? xi : f.def[kind];
     if (kind === 'sig' || kind === 'chain') emit(m, { type: 'special', who: f.side, name: mv.name, slot: mv.slot, chain: kind === 'chain' });
     if (mv.slot !== undefined) { f.sigUses[mv.slot]++; if (mv.rd && mv.rd.shield) f.shieldT = 150; }
-    if (kind === 'extra') { f.cd[xi] = mv.type ? 420 : 150; emit(m, { type: 'special', who: f.side, name: mv.name }); }
+    if (kind === 'extra') { f.cd[xi] = mv.type ? 420 : 150; if (mv.selfDestruct) f.sdUsed = true; emit(m, { type: 'special', who: f.side, name: mv.name }); }
     const fs = frameScale(f.def);
     f.state = 'attack'; f.kind = kind; f.move = mv; f.phase = 'startup'; f.t = 0; f.hitDone = false;
     f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.def.uf ? f.def.uf.recMul : 1) * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1) * (f.slowT > 0 ? 1.2 : 1)))];
     f.atkId = ++m.atkCounter;
+    if (mv.chairThrow) { f.noChair = true; f.chairT = 300; }
     if (kind === 'special') { f.meter = 0; emit(m, { type: 'special', who: f.side, name: mv.name }); }
   }
 
@@ -329,7 +347,7 @@
       if (r() < 0.25 + st.speed * 0.04) { const away = f.x >= o.strikeX ? 1 : -1; f.state = 'walk'; f.walkDir = away * f.face; f.think = 22; return; }
     }
     if (f.state === 'block') { if (--f.blockT > 0) return; f.state = 'idle'; }
-    for (let xi = 0; xi < 6; xi++) if (f.cd[xi] > 0) f.cd[xi]--;
+    for (let xi = 0; xi < f.cd.length; xi++) if (f.cd[xi] > 0) f.cd[xi]--;
     if (f.chainQ) { const q = f.chainQ; f.chainQ = null; return startAttack(m, f, 'chain', q); }
     if (f.def.sigs) for (let xi = 0; xi < f.def.sigs.length; xi++) { const g = f.def.sigs[xi], gr = g.mv.reach || g.mv.range;
       if (g.trig === 'lowhp' && !f.lowUsed && f.hp < f.maxHp * g.need && d <= gr) { f.lowUsed = true; return startAttack(m, f, 'sig', xi); }
@@ -338,9 +356,9 @@
     f.think = Math.round((16 - st.speed) * 0.9 + r() * 10);
     if (b) { f.brain = ufBrain(f, o, d); Object.assign(b, f.brain); }
     const sp = f.def.sp, lr = f.def.light.range, hr = f.def.heavy.range, ag = b ? b.ag : f.def.aggr;
-    if (f.meter >= (sp.need || 100) && d <= sp.range && r() < (b && b.spAny ? 0.95 : 0.6)) return startAttack(m, f, 'special');
+    if (!f.noChair && f.meter >= (sp.need || 100) && d <= sp.range && r() < (b && b.spAny ? 0.95 : 0.6)) return startAttack(m, f, 'special');
     if (b && b.spAny && f.meter >= 100 && d > sp.range) { f.state = 'walk'; f.walkDir = 1; return; }
-    if (f.def.extra) for (let xi = 0; xi < f.def.extra.length; xi++) { const xm = f.def.extra[xi]; if (f.cd[xi] <= 0 && (xm.reach || xm.range) >= d && r() < 0.3) return startAttack(m, f, 'extra', xi); }
+    if (f.def.extra) for (let xi = 0; xi < f.def.extra.length; xi++) { const xm = f.def.extra[xi]; if (xm.selfDestruct && f.sdUsed) continue; if (f.cd[xi] <= 0 && (xm.reach || xm.range) >= d && r() < 0.3) return startAttack(m, f, 'extra', xi); }
     const wallBehind = (f.face === 1 && f.x < WALL_L + 60) || (f.face === -1 && f.x > WALL_R - 60);
     let act;
     if (ranged) {
@@ -370,10 +388,11 @@
 
   function advance(m, f, o) {
     if (f.invuln > 0) f.invuln--;
+    if (f.noChair && --f.chairT <= 0) { f.noChair = false; emit(m, { type: 'smoke', x: f.x }); }
     switch (f.state) {
       case 'walk': {
         if (f.walkDir > 0 && Math.abs(o.x - f.x) <= MIN_GAP + 2) { f.state = 'idle'; break; } // already touching: stop, don't shove
-        const dx = f.face * f.walkDir * f.walkSpd * (f.walkDir < 0 ? 0.75 : 1) * (f.slowT > 0 ? 0.7 : 1);
+        const dx = f.face * f.walkDir * f.walkSpd * (f.walkDir < 0 ? 0.75 : 1) * (f.slowT > 0 ? 0.7 : 1) * (f.noChair ? 0.45 : 1);
         f.x += dx; f.walked += Math.abs(dx);
         break;
       }
@@ -400,7 +419,7 @@
       if (type === 'teleport') { f.invuln = 2; f.alpha = Math.max(0, 1 - f.t / f.pd[0]); }
       if (f.t >= f.pd[0]) {
         f.phase = 'active'; f.t = 0;
-        if (mv.proj && type !== 'barrage') spawnProj(m, f, mv, mv.proj);
+        if (mv.proj && type !== 'barrage' && !mv.shots) spawnProj(m, f, mv, mv.proj);
         else if (mv.strike) { f.strikeX = o.x; emit(m, { type: 'mark', who: f.side, x: o.x, kind: type }); }
         else if (type === 'teleport') {
           const side = o.x > f.x ? 1 : -1;
@@ -415,7 +434,7 @@
       if (type === 'spin') f.x += f.face * mv.move;
       if (type === 'dash') f.x += f.face * mv.move;
       if (type === 'flip') f.y = Math.sin(Math.PI * Math.min(1, f.t / f.pd[1])) * 95;
-      if (type === 'barrage' && (mv.shots ? mv.shots.indexOf(f.t) >= 0 : (f.t === 1 || f.t === 7 || f.t === 13))) spawnProj(m, f, mv, 'bullet');
+      if ((type === 'barrage' || mv.shots) && (mv.shots ? mv.shots.indexOf(f.t) >= 0 : (f.t === 1 || f.t === 7 || f.t === 13))) spawnProj(m, f, mv, 'bullet');
       if (f.t >= f.pd[1]) { f.phase = 'recovery'; f.t = 0; f.y = 0; }
       return;
     }
@@ -435,7 +454,7 @@
       if (f.t >= tt) { f.phase = 'recovery'; f.t = 0; }
       return;
     }
-    if (f.phase === 'recovery') { f.y = 0; if (f.t >= f.pd[2]) { f.state = 'idle'; f.phase = ''; f.think = 3; } }
+    if (f.phase === 'recovery') { f.y = 0; if (f.t >= f.pd[2]) { if (mv.selfDestruct) { f.state = 'down'; f.t = 70; f.phase = ''; f.singed = true; emit(m, { type: 'smoke', x: f.x }); } else { f.state = 'idle'; f.phase = ''; f.think = 3; } } }
   }
 
   const powerMul = (f) => K.powBase + f.def.stats.power * K.powPer;
@@ -527,7 +546,8 @@
     for (const p of ps) { p.x += p.dir * p.speed; p.life--; }
     for (let i = 0; i < ps.length; i++) for (let k = i + 1; k < ps.length; k++) {
       if (ps[i].life > 0 && ps[k].life > 0 && ps[i].owner !== ps[k].owner && Math.abs(ps[i].x - ps[k].x) < 30) {
-        if (ps[i].kind !== 'spirit') ps[i].life = 0; if (ps[k].kind !== 'spirit') ps[k].life = 0;
+        if (ps[i].mv.noClash || ps[k].mv.noClash) continue; // v0.8.3 bombs and minigun rounds fly through other shots
+        if (ps[i].kind !== 'spirit' && !ps[i].mv.noClash) ps[i].life = 0; if (ps[k].kind !== 'spirit' && !ps[k].mv.noClash) ps[k].life = 0;
         emit(m, { type: 'clash', x: ps[i].x });
       }
     }
