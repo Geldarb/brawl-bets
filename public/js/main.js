@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.8.4';
+  const VERSION = '0.8.5';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -1473,7 +1473,7 @@
       '<label class="clab">Skin</label>' + swatches('skin', C.SKINS, L.skin) + '<label class="clab">Top</label>' + chips('top', C.LOOK.top, L.top) + '<label class="clab">Bottoms</label>' + chips('bottom', C.LOOK.bottom, L.bottom) +
       '<label class="clab">Main colour</label>' + swatches('main', C.COLOURS, L.main) +
       '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map((o) => '<button class="chip' + (L.acc[o[0]] ? ' sel' : '') + '" data-g="acc" data-k="' + o[0] + '"' + (lockedLook(o) ? ' disabled' : '') + '>' + (lockedLook(o) ? '🔒 ' : '') + o[1] + '</button>').join('') + '</div>' +
-      '<label class="clab">Weapon</label>' + chips('weapon', C.LOOK.weapon, L.weapon) + '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
+      '<label class="clab">Weapon</label>' + chips('weapon', C.LOOK.weapon, L.weapon) + '<label class="clab">Fighting weapon</label><div class="wlist" id="ufWpn">' + C.starterWeapons().map((w) => wCard(w, null, { pick: true, sel: d.wpn === w.id, tag: d.wpn === w.id ? 'picked' : '' })).join('') + '</div>' + '<label class="clab">Accent colour</label>' + swatches('accent', C.COLOURS, L.accent) +
       '<label class="clab">Stats <span class="ptsleft' + (left ? '' : ' done') + '">' + left + ' points left</span></label>' + statRows(d.stats, (k) => left > 0 && !(U.CAPS[k] && d.stats[k] >= U.CAPS[k]), (k) => d.stats[k] > 2) +
       '<button id="ufStart" class="bigbtn"' + (left || !d.name.trim() ? ' disabled' : '') + '>START CAREER</button><div class="cnote center">' + (!d.name.trim() ? 'Give your fighter a name' : left ? 'Spend all your points' : 'Start at #100 in the world. Losses just drop you down; the career never ends.') + '</div>' +
       (save.ufBoard.length ? '<button class="smallbtn wide" id="ufToBoard">🏆 Leaderboard</button>' : '');
@@ -1482,6 +1482,7 @@
     el.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.add]++; ufKeep(() => ufCreate(el)); }; });
     el.querySelectorAll('[data-sub]').forEach((b) => { b.onclick = () => { d.stats[b.dataset.sub]--; ufKeep(() => ufCreate(el)); }; });
     bindBrain(el, d, (re) => { if (re) ufKeep(() => ufCreate(el)); });
+    el.querySelectorAll('[data-wpn]').forEach((b) => { b.onclick = () => { d.wpn = d.wpn === b.dataset.wpn ? null : b.dataset.wpn; ufKeep(() => ufCreate(el)); }; });
     $('ufStart').onclick = () => { if (ufLeft(d) || !d.name.trim()) return; save.uf = U.newCareer(Object.assign({}, d, { name: d.name.trim() }), Math.random, Date.now()); ufDraft = null; persist(); openUf('career'); };
     if ($('ufToBoard')) $('ufToBoard').onclick = () => openUf('board');
   }

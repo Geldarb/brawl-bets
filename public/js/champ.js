@@ -52,7 +52,7 @@
   }
   // ---- v0.7 weapons: stats, a new look and a unique special (a cooldown move), in three rarities ----
   // v0.8: every weapon has its own perks (more and stronger at higher rarity). spd = walk speed, crit = crit chance (x1.6), ls = lifesteal, reach = melee reach, brk = armour break (blocked hits hurt more), stn = extra hit-stun
-  const W_PERKS = {"oak_staff": {"stn": 0.15}, "iron_hammer": {"brk": 0.06}, "hunting_bow": {"crit": 0.08}, "twin_daggers": {"spd": 0.1}, "apprentice_wand": {"reach": 14}, "boarding_cutlass": {"ls": 0.08}, "storm_spear": {"reach": 16, "stn": 0.2}, "frost_scythe": {"ls": 0.1, "spd": 0.08}, "titan_maul": {"brk": 0.1, "stn": 0.25}, "gale_bow": {"crit": 0.12, "spd": 0.1}, "dragon_fangs": {"spd": 0.15, "crit": 0.15, "ls": 0.08}, "sun_staff": {"reach": 20, "stn": 0.3, "brk": 0.12}, "void_scythe": {"ls": 0.15, "crit": 0.12, "brk": 0.1}, "thunder_hammer": {"brk": 0.15, "stn": 0.35, "crit": 0.1}};
+  const W_PERKS = {"oak_staff": {"stn": 0.15}, "iron_hammer": {"brk": 0.06}, "hunting_bow": {"crit": 0.08}, "twin_daggers": {"spd": 0.1}, "apprentice_wand": {"reach": 14}, "boarding_cutlass": {"ls": 0.08}, "storm_spear": {"reach": 16, "stn": 0.2}, "frost_scythe": {"ls": 0.1, "spd": 0.08}, "titan_maul": {"brk": 0.1, "stn": 0.25}, "gale_bow": {"crit": 0.12, "spd": 0.1}, "dragon_fangs": {"spd": 0.15, "crit": 0.15, "ls": 0.08}, "sun_staff": {"reach": 20, "stn": 0.3, "brk": 0.12}, "void_scythe": {"ls": 0.15, "crit": 0.12, "brk": 0.1}, "thunder_hammer": {"brk": 0.15, "stn": 0.35, "crit": 0.1}, "wheelchair": {"spd": 0.1}, "minigun": {"crit": 0.08}, "racing_wheelchair": {"spd": 0.1, "stn": 0.2}, "heavy_minigun": {"crit": 0.12, "brk": 0.08}, "thunder_wheelchair": {"spd": 0.15, "stn": 0.3, "brk": 0.12}, "dragon_minigun": {"crit": 0.15, "ls": 0.08, "spd": 0.1}};
   const WEAPONS = [
     ['oak_staff', 'Oak Staff', 'C', 'staff', { defence: 1 }, ['stun', 'wind', 'slam', 'Timber Slam']],
     ['iron_hammer', 'Iron Hammer', 'C', 'hammer', { power: 1 }, ['big', 'fire', 'slam', 'Anvil Drop']],
@@ -68,14 +68,21 @@
     ['sun_staff', 'Staff of the Sun', 'L', 'staff', { defence: 2, special: 2 }, ['big', 'fire', 'beam', 'Solar Flare']],
     ['void_scythe', 'Void Scythe', 'L', 'scythe', { power: 2, special: 2 }, ['lifesteal', 'shadow', 'rain', 'Void Harvest']],
     ['thunder_hammer', 'Thundergod Hammer', 'L', 'hammer', { power: 3, hp: 1 }, ['stun', 'lightning', 'rain', 'Heaven Splitter']],
+    // v0.8.5
+    ['wheelchair', 'Wheelchair', 'C', 'chairw', { defence: 1 }, ['stun', 'wind', 'dash', 'Flip Swing']],
+    ['minigun', 'Minigun', 'C', 'minigun', { speed: 1 }, ['multi', 'fire', 'beam', 'Bullet Storm']],
+    ['racing_wheelchair', 'Racing Wheelchair', 'R', 'chairw', { defence: 1, speed: 1 }, ['big', 'wind', 'dash', 'Turbo Flip Swing']],
+    ['heavy_minigun', 'Heavy Minigun', 'R', 'minigun', { power: 1, speed: 1 }, ['multi', 'fire', 'beam', 'Lead Hail']],
+    ['thunder_wheelchair', 'Thunderwheel Chair', 'L', 'chairw', { defence: 2, speed: 2 }, ['stun', 'lightning', 'dash', 'Thunder Wheel Flip']],
+    ['dragon_minigun', 'Dragon Minigun', 'L', 'minigun', { power: 2, special: 2 }, ['multi', 'fire', 'beam', 'Dragon Breath Barrage']],
   ].map(([id, name, r, look, st, sp]) => ({ id, name, r, look, st, sp: { effect: sp[0], element: sp[1], anim: sp[2], name: sp[3] }, pk: W_PERKS[id] || {} }));
   const WEAPON = {}; WEAPONS.forEach((w) => { WEAPON[w.id] = w; });
   // weapon damage scales with rarity: Rare +25% and Legendary +50% over Common, on the weapon special and on every normal hit
   const W_DMG = { C: 0.45, R: 0.5625, L: 0.675 }, W_HIT = { C: 0.08, R: 0.10, L: 0.12 };
   const wpOf = (W) => Object.assign({ dmg: 1 + W_HIT[W.r] }, W.pk);
-  const W_OPP_ID = {"oak_staff": 1.111, "iron_hammer": 1.111, "hunting_bow": 1.142, "twin_daggers": 1.127, "apprentice_wand": 1.158, "boarding_cutlass": 1.142, "storm_spear": 1.252, "frost_scythe": 1.08, "titan_maul": 1.158, "gale_bow": 1.127, "dragon_fangs": 1.345, "sun_staff": 1.283, "void_scythe": 1.189, "thunder_hammer": 1.252}; // per-weapon opponent scaling, tuned so the opener with each weapon lands around 66% (Common), 74% (Rare), 80% (Legendary)
+  const W_OPP_ID = {"oak_staff": 1.111, "iron_hammer": 1.111, "hunting_bow": 1.142, "twin_daggers": 1.127, "apprentice_wand": 1.158, "boarding_cutlass": 1.142, "storm_spear": 1.252, "frost_scythe": 1.08, "titan_maul": 1.158, "gale_bow": 1.127, "dragon_fangs": 1.345, "sun_staff": 1.283, "void_scythe": 1.189, "thunder_hammer": 1.252, "wheelchair": 1.14, "minigun": 1.13, "racing_wheelchair": 1.19, "heavy_minigun": 1.20, "thunder_wheelchair": 1.36, "dragon_minigun": 1.24}; // per-weapon opponent scaling, tuned so the opener with each weapon lands around 66% (Common), 74% (Rare), 80% (Legendary)
   const W_OPP = { C: 1.13, R: 1.15, L: 1.27 }; // opponents scale a little with your weapon so openers stay ~55-75% // weapon specials are cooldown moves on top of your super, so they hit softer
-  function weaponMove(W) { const mv = sigMove(W.sp); mv.dmg = +(mv.dmg * W_DMG[W.r]).toFixed(2); mv.weapon = W.id; return mv; }
+  function weaponMove(W) { const mv = sigMove(W.sp); mv.dmg = +(mv.dmg * W_DMG[W.r]).toFixed(2); mv.weapon = W.id; if (/minigun$/.test(W.id) && mv.proj) { mv.proj = 'bullet'; mv.noClash = true; if (W.r !== 'C') mv.shots = W.r === 'R' ? [1, 4, 7, 10, 13] : [1, 3, 5, 7, 9, 11, 13]; } return mv; }
   const PK_TXT = { spd: (v) => ['💨', 'Swift', '+' + Math.round(v * 100) + '% walk speed'], crit: (v) => ['🎯', 'Keen edge', Math.round(v * 100) + '% crit chance (×1.6)'], ls: (v) => ['🩸', 'Leech', 'heal ' + Math.round(v * 100) + '% of damage dealt'],
     reach: (v) => ['📏', 'Long reach', '+' + v + ' melee reach'], brk: (v) => ['🛡', 'Armour break', 'blocked hits do +' + Math.round(v * 100) + '% more'], stn: (v) => ['💫', 'Stagger', '+' + Math.round(v * 100) + '% hit-stun'] };
   const weaponPerks = (W) => Object.keys(W.pk).map((k) => PK_TXT[k](W.pk[k]));

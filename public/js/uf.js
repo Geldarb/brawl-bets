@@ -70,8 +70,10 @@
   }
   function buildDef(c, tacticKey, oppTend, now) {
     const base = R[C.STYLES.find((s) => s.k === c.style).a], uf = ufBlock(c, tacticKey, oppTend), P = PERS[c.pers] || PERS.calm;
+    const W = c.weapon && C.WEAPON[c.weapon], stats0 = capped(effStats(c, now));
+    if (W) C.STAT_KEYS.forEach((k) => { if (W.st[k]) stats0[k] = Math.min(CAPS[k] || 99, stats0[k] + W.st[k]); });
     return { id: 'uf', idx: -1, name: c.name, title: evoTitle(c), style: base.style, magic: base.magic, behave: uf.far > 0.62 ? 'keepaway' : uf.ag > 0.75 ? 'aggressive' : uf.ag < 0.45 ? 'defensive' : 'balanced',
-      aggr: uf.ag, stats: capped(effStats(c, now)), light: base.light, heavy: base.heavy, sp: base.sp, extra: (base.extra || []).slice(), perks: {}, look: C.lookOf(c), uf, winPose: P.pose, taunts: P.taunts };
+      aggr: uf.ag, stats: stats0, light: base.light, heavy: base.heavy, sp: base.sp, extra: (base.extra || []).concat(W ? [C.weaponMove(W)] : []), perks: {}, wp: W ? C.wpOf(W) : undefined, look: C.lookOf(c), uf, winPose: P.pose, taunts: P.taunts };
   }
   // ---- opponents ----
   const tendOf = (d) => (Sim.isRanged(d) ? 'zoner' : d.aggr >= 0.68 ? 'rusher' : d.aggr <= 0.56 ? 'turtle' : 'allround');
@@ -141,7 +143,7 @@
     return { pay, before, after: c.rank, inj, rival: !!opp.rival };
   }
   function newCareer(d, rnd, now) {
-    const c = { name: d.name, style: d.style, look: JSON.parse(JSON.stringify(d.look)), stats: Object.assign({}, d.stats), ag: d.ag, far: d.far, risk: d.risk, rules: d.rules.slice(0, 4).map((r) => ({ if: r.if, then: r.then })),
+    const c = { weapon: d.wpn && C.WEAPON[d.wpn] ? d.wpn : undefined, name: d.name, style: d.style, look: JSON.parse(JSON.stringify(d.look)), stats: Object.assign({}, d.stats), ag: d.ag, far: d.far, risk: d.risk, rules: d.rules.slice(0, 4).map((r) => ({ if: r.if, then: r.then })),
       stance: d.stance, pers: d.pers, evo: [], rank: RANKS, best: RANKS, wins: 0, losses: 0, fights: 0, streak: 0, defences: 0, rivalWins: 0, pts: 0, earned: 0, score: 0, fatigue: 0, fatigueT: now, injury: null, train: null, opp: null, tactic: null, pending: null, started: now, id: now.toString(36) };
     c.rival = newRival(c, rnd); scheduleNext(c, rnd); return c;
   }

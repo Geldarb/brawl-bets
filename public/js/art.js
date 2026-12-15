@@ -64,21 +64,33 @@
   function lerpPose(a, b, t) {
     return { lean: lerp(a.lean, b.lean, t), head: lerp(a.head, b.head, t), rot: lerp(a.rot, b.rot, t), lift: lerp(a.lift || 0, b.lift || 0, t),
       armF: [lerp(a.armF[0], b.armF[0], t), lerp(a.armF[1], b.armF[1], t)], armB: [lerp(a.armB[0], b.armB[0], t), lerp(a.armB[1], b.armB[1], t)],
-      legF: [lerp(a.legF[0], b.legF[0], t), lerp(a.legF[1], b.legF[1], t)], legB: [lerp(a.legB[0], b.legB[0], t), lerp(a.legB[1], b.legB[1], t)] };
+      legF: [lerp(a.legF[0], b.legF[0], t), lerp(a.legF[1], b.legF[1], t)], legB: [lerp(a.legB[0], b.legB[0], t), lerp(a.legB[1], b.legB[1], t)], flip: lerp(a.flip || 0, b.flip || 0, t) };
   }
   function copyPose(p) { return lerpPose(p, p, 0); }
 
   // Target pose from simulation state. sub = fractional tick (0..1) for interpolation.
   function targetPose(f, time, sub, matchOver) {
     const p0 = targetPose0(f, time, sub, matchOver);
-    if (f.def && f.def.look && f.def.look.wheelchair) return chairPose(f, p0, time);
+    if (f.def && f.def.look && (f.def.look.wheelchair || isChairW(f.def.look) || isGunW(f.def.look))) return chairPose(f, p0, time);
     return p0;
   }
   // v0.8.4: seated in the chair while mounted; sitting low on the floor after the chair is thrown
+  const isChairW = (lk) => !!(lk && lk.wid && /wheelchair$/.test(lk.wid));
+  const isGunW = (lk) => !!(lk && lk.wid && /minigun$/.test(lk.wid));
   function chairPose(f, p, time) {
     const st = f.state;
     if (st === 'ko' || (st === 'down' && !f.noChair)) return p;
     p = copyPose(p); delete p.spin;
+    const cw = isChairW(f.def.look);
+    if (cw && st === 'attack' && f.move) {
+      const su = f.pd[0]; let k = 0;
+      if (f.phase === 'startup') k = Math.min(1, f.t / Math.max(1, su));
+      else if (f.phase === 'active' || f.phase === 'throw') k = 1;
+      else if (f.phase === 'recovery') k = 1 - Math.min(1, f.t / Math.max(1, f.pd[2]));
+      p.rot = Math.PI * k; p.flip = k;
+      p.armF = [3.0, 0.1]; p.armB = [3.2, 0.1];
+    }
+    if (isGunW(f.def.look)) { if (st === 'idle' || st === 'walk' || st === 'attack' || st === 'block') { p.armF = [1.45, 0.25]; p.armB = [1.2, 0.55]; } return p; }
     if (!f.noChair || (f.state === 'attack' && f.move && f.move.chairThrow && f.phase === 'startup')) {
       p.legF = [1.42, -1.36]; p.legB = [1.26, -1.3]; p.lift = 0;
       if (st === 'walk') { const w = Math.sin((f.walked || 0) * 0.08); p.armB = [0.9 + w * 0.5, 0.9]; }
@@ -86,7 +98,7 @@
       if (st === 'jump') { p.legF = [1.5, -1.5]; p.legB = [1.35, -1.45]; }
     } else {
       if (st === 'down' || st === 'thrown') return p;
-      p.legF = [1.5, -2.55]; p.legB = [1.15, -2.3]; p.lift = 0; p.lean = (p.lean || 0) * 0.5 + 0.08;
+      p.legF = [1.62, -0.12]; p.legB = [1.5, -0.1]; p.lift = -13; p.lean = (p.lean || 0) * 0.4;
       if (st === 'walk') { const w = Math.sin((f.walked || 0) * 0.12); p.armB = [-0.6 + w * 0.35, 0.5]; p.lean += w * 0.05; }
       if (st === 'jump') p.lift = 0;
     }
@@ -250,7 +262,7 @@
     const hd = dir(pose.lean + pose.head);
     const head = [neck[0] + hd[0] * (HR + 2), neck[1] - hd[1] * (HR + 2)];
     drawHead(ctx, def, head, HR, pose.lean + pose.head, time);
-    if (lk.weapon && lk.weapon !== 'blades' && lk.wid && WSPEC[lk.wid]) drawWeaponArt(ctx, lk.wid, aFe, aFa, b, time, false);
+    if (lk.weapon && lk.weapon !== 'blades' && lk.wid && WSPEC[lk.wid] && !/(wheelchair|minigun)$/.test(lk.wid)) drawWeaponArt(ctx, lk.wid, aFe, aFa, b, time, false);
     else if (lk.weapon && lk.weapon !== 'blades') { if (lk.wglow && aFe && aFa && isFinite(aFe[0] + aFe[1] + aFa[0] + aFa[1])) { ctx.save(); const gr = 34 * b * (1.25 + 0.12 * Math.sin((time || 0) * 5)), gx = (aFe[0] + aFa[0]) / 2 + (aFa[0] - aFe[0]) * 0.9, gy = (aFe[1] + aFa[1]) / 2 + (aFa[1] - aFe[1]) * 0.9; const gg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr); gg.addColorStop(0, lk.wglow + 'aa'); gg.addColorStop(1, lk.wglow + '00'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill(); } drawWeapon(ctx, lk.weapon, aFe, aFa, b, false, time); if (lk.wglow) ctx.restore(); }
     drawArm(aFj, aFe, false);
     if (lk.weapon === 'blades' && !(lk.wid && drawWeaponArt(ctx, lk.wid, aFe, aFa, b, time, false))) drawWeapon(ctx, 'blade', aFe, aFa, b, false);
@@ -282,8 +294,11 @@
     twin_daggers: { look: 'dagger', r: 'C', head: [0, -22, 12] }, apprentice_wand: { look: 'wand', r: 'C', head: [0, -32, 8] }, boarding_cutlass: { look: 'cutlass', r: 'C', head: [6, -30, 16] },
     storm_spear: { look: 'spear', r: 'R', head: [0, -74, 14] }, frost_scythe: { look: 'scythe', r: 'R', head: [-20, -60, 22], ice: true }, titan_maul: { look: 'mace', r: 'R', head: [0, -52, 18] }, gale_bow: { look: 'bow', r: 'R', head: [0, -18, 19] },
     dragon_fangs: { look: 'fang', r: 'L', head: [0, -26, 10], el: 'fire' }, sun_staff: { look: 'sunstaff', r: 'L', head: [0, -72, 16], el: 'sun' }, void_scythe: { look: 'scythe', r: 'L', head: [-20, -60, 22], el: 'runes' }, thunder_hammer: { look: 'thammer', r: 'L', head: [0, -50, 20], el: 'lightning' },
+    wheelchair: { look: 'chairw', r: 'C', head: [0, -30, 24], el: 'wind' }, minigun: { look: 'minigun', r: 'C', head: [10, -20, 16], el: 'fire' },
+    racing_wheelchair: { look: 'chairw', r: 'R', head: [0, -30, 24], el: 'wind' }, heavy_minigun: { look: 'minigun', r: 'R', head: [10, -20, 16], el: 'fire' },
+    thunder_wheelchair: { look: 'chairw', r: 'L', head: [0, -30, 26], el: 'lightning' }, dragon_minigun: { look: 'minigun', r: 'L', head: [10, -20, 18], el: 'fire' },
   };
-  const WICON = { staff: [1, -10], sunstaff: [1, -18], hammer: [1.25, -14], mace: [1.1, -22], thammer: [1.15, -18], bow: [1.7, -10], dagger: [2.3, -13], fang: [2, -17], wand: [2.3, -17], cutlass: [1.7, -18], spear: [0.95, -19], scythe: [0.95, -10] };
+  const WICON = { chairw: [1.15, 0], minigun: [1.3, -20], staff: [1, -10], sunstaff: [1, -18], hammer: [1.25, -14], mace: [1.1, -22], thammer: [1.15, -18], bow: [1.7, -10], dagger: [2.3, -13], fang: [2, -17], wand: [2.3, -17], cutlass: [1.7, -18], spear: [0.95, -19], scythe: [0.95, -10] };
   const GOLD = '#ffc21a', GOLD_D = '#b07a00';
   const lin = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
   // tiered fill: flat for Common, shiny gradient for Rare/Legendary
@@ -296,6 +311,40 @@
   function shine(c, x0, y0, x1, y1) { c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
   function blade(c, T, pts, col) { pathFill(c, T, tf(c, T, col, -10, 0, 12, 0), () => { c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 4) c.quadraticCurveTo(p[0], p[1], p[2], p[3]); else c.lineTo(p[0], p[1]); } c.closePath(); }); }
   const WDRAW = {
+    // v0.8.5 icons
+    chairw(c, T) {
+      const R = T === 'C';
+      c.save(); c.translate(-4, 14); c.scale(0.78, 0.78); c.lineJoin = 'round'; c.strokeStyle = OUT;
+      if (T === 'L') { c.strokeStyle = GOLD; c.lineWidth = 7; c.beginPath(); c.arc(0, -50, 62, 0, TAU); c.stroke(); c.strokeStyle = OUT; }
+      c.lineWidth = R ? 5 : 3;
+      const seat = T === 'R' ? '#2f6fd6' : T === 'L' ? '#d9a21b' : '#d9483b', frame = T === 'C' ? '#9aa4b8' : T === 'R' ? '#e6f0ff' : GOLD;
+      c.strokeStyle = '#8e2a22'; c.lineWidth = R ? 9 : 7; c.beginPath(); c.moveTo(-30, -70); c.lineTo(-40, -112); c.stroke(); c.strokeStyle = OUT; c.lineWidth = R ? 5 : 3;
+      pathFill(c, T, seat, () => { c.moveTo(-34, -108); c.lineTo(-20, -106); c.lineTo(-16, -62); c.lineTo(-32, -62); c.closePath(); });
+      c.fillStyle = '#23232c'; c.beginPath(); c.arc(-22, -28, 28, 0, TAU); c.fill(); c.stroke();
+      c.strokeStyle = frame; c.lineWidth = 3; c.beginPath(); c.arc(-22, -28, 21, 0, TAU); c.stroke(); c.strokeStyle = OUT; c.lineWidth = R ? 5 : 3;
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6; c.beginPath(); c.moveTo(-22, -28); c.lineTo(-22 + Math.cos(a) * 20, -28 + Math.sin(a) * 20); c.stroke(); }
+      c.fillStyle = '#23232c'; c.beginPath(); c.arc(40, -10, 10, 0, TAU); c.fill(); c.stroke();
+      c.strokeStyle = frame; c.lineWidth = 4; c.beginPath(); c.moveTo(-22, -28); c.lineTo(-24, -60); c.lineTo(30, -58); c.lineTo(38, -20); c.stroke(); c.strokeStyle = OUT; c.lineWidth = R ? 5 : 3;
+      pathFill(c, T, seat, () => { c.rect(-28, -64, 58, 12); });
+      c.strokeStyle = frame; c.lineWidth = 4; c.beginPath(); c.moveTo(30, -56); c.lineTo(44, -22); c.stroke(); c.strokeStyle = OUT;
+      pathFill(c, T, '#3a3a46', () => { c.rect(36, -20, 20, 6); });
+      if (T === 'R') shine(c, -10, -60, 10, 3);
+      c.restore();
+    },
+    minigun(c, T) {
+      const R = T === 'C', body = T === 'C' ? '#3c4250' : T === 'R' ? '#2f6fd6' : '#8a1f1f';
+      c.save(); c.translate(-6, -22); c.rotate(-Math.PI / 4 + 0.5); c.scale(1.25, 1.25); c.lineJoin = 'round'; c.strokeStyle = OUT; c.lineWidth = R ? 5 : 3;
+      if (T === 'L') { c.strokeStyle = GOLD; c.lineWidth = 7; c.strokeRect(-30, -22, 40, 40); c.strokeStyle = OUT; c.lineWidth = 3; }
+      pathFill(c, T, body, () => { c.rect(-30, -20, 40, 36); });
+      pathFill(c, T, '#23232c', () => { c.rect(-22, 14, 14, 22); });
+      const n = T === 'C' ? 5 : 6;
+      for (let i = 0; i < n; i++) { const y = -16 + 32 * i / (n - 1); pathFill(c, T, T === 'L' ? '#c9a24a' : '#6b7384', () => { c.rect(10, y - 2.4, 44, 4.8); }); }
+      pathFill(c, T, '#1b1b22', () => { c.rect(50, -18, 7, 36); });
+      pathFill(c, T, '#23232c', () => { c.rect(-40, -8, 12, 12); });
+      if (T === 'R') shine(c, -14, -12, 12, 3);
+      if (T === 'L') { c.fillStyle = GOLD; c.beginPath(); c.arc(-10, -2, 5, 0, TAU); c.fill(); }
+      c.restore();
+    },
     staff(c, T) { shaft(c, T, 52, -58, 7, '#8a5a2a'); band(c, T, 30, 9, 8); band(c, T, -40, 9, 6); pathFill(c, T, '#5aa83a', () => { c.ellipse(-9, -62, 9, 5, -0.5, 0, TAU); }); pathFill(c, T, '#9a6a3a', () => { c.arc(0, -64, 9, 0, TAU); }); c.fillStyle = '#c08a4a'; c.beginPath(); c.arc(-2, -66, 3.5, 0, TAU); c.fill(); },
     sunstaff(c, T) { shaft(c, T, 54, -56, 7, '#b06a2a'); band(c, T, 34, 10, 9); band(c, T, -48, 11, 8);
       for (const s of [-1, 1]) pathFill(c, T, lin(c, 0, -50, 0, -80, ['#fff1a8', GOLD, GOLD_D]), () => { c.moveTo(s * 3, -50); c.quadraticCurveTo(s * 18, -62, s * 10, -84); c.quadraticCurveTo(s * 8, -66, s * 2, -58); });
@@ -509,8 +558,39 @@
     }
     drawChairShape(ctx, time, 1);
     // minigun mounted on the side
-    ctx.fillStyle = '#4b5566'; ctx.fillRect(16, -66, 44, 11); ctx.strokeRect(16, -66, 44, 11);
+    if (!(def.look.wid && /wheelchair$/.test(def.look.wid))) { ctx.fillStyle = '#4b5566'; ctx.fillRect(16, -66, 44, 11); ctx.strokeRect(16, -66, 44, 11);
+    ctx.fillStyle = '#2a2a33'; for (let i = 0; i < 3; i++) ctx.fillRect(58, -65 + i * 3.6, 9, 2.2); }
+    else { chairRarity(ctx, def.look.wid, time); if (/^thunder_/.test(def.look.wid)) { ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-22, -28, 23, 0, TAU); ctx.stroke(); } }
     ctx.fillStyle = '#2a2a33'; for (let i = 0; i < 3; i++) ctx.fillRect(58, -65 + i * 3.6, 9, 2.2);
+    ctx.restore();
+  }
+  // v0.8.5: Wheelchair weapon held overhead while flipped upside down (swung toward the enemy)
+  function drawHeldChair(ctx, def, pts, pose, time) {
+    const a = pts.handF || [20, -60];
+    ctx.save(); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    ctx.translate(a[0], a[1]); ctx.rotate(Math.PI + 0.35 * pose.flip); ctx.translate(-6, 70);
+    drawChairShape(ctx, time, 0.85);
+    chairRarity(ctx, def.look.wid, time);
+    ctx.restore();
+  }
+  function chairRarity(ctx, id, time) {
+    if (/^racing_/.test(id)) { ctx.fillStyle = 'rgba(120,200,255,0.95)'; for (let i = 0; i < 4; i++) { const a = time * 3 + i * 1.57; ctx.fillRect(-30 + Math.cos(a) * 46 - 2, -50 + Math.sin(a) * 36 - 2, 4, 4); } }
+    else if (/^thunder_/.test(id)) { ctx.strokeStyle = '#ffd34a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-2, -50, 58 + 3 * Math.sin(time * 9), 0, TAU); ctx.stroke(); ctx.strokeStyle = '#bfe8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-20, -110); ctx.lineTo(-8, -90); ctx.lineTo(-18, -88); ctx.lineTo(-4, -66); ctx.stroke(); }
+  }
+  // v0.8.5: Minigun weapon held in both hands, barrels spin while attacking
+  function drawHeldGun(ctx, def, pts, opts) {
+    const fs = opts.fs || {}, time = opts.time || 0, firing = fs.state === 'attack';
+    const a = pts.handF || [20, -80], id = def.look.wid, L = /^dragon_/.test(id), R = /^heavy_/.test(id);
+    ctx.save(); ctx.translate(a[0] - 14, a[1]); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    if (L) { ctx.strokeStyle = '#ffd34a'; ctx.lineWidth = 6; ctx.strokeRect(-4, -12, 62, 24); ctx.strokeStyle = OUT; ctx.lineWidth = 2; }
+    ctx.fillStyle = L ? '#8a1f1f' : R ? '#2f4f3a' : '#3c4250'; ctx.fillRect(0, -11, 34, 22); ctx.strokeRect(0, -11, 34, 22);
+    ctx.fillStyle = '#23232c'; ctx.fillRect(6, 8, 12, 16); ctx.strokeRect(6, 8, 12, 16);
+    const n = R ? 6 : 5, spin = firing ? time * 40 : time * 3;
+    for (let i = 0; i < n; i++) { const y = -9 + (18 * i) / (n - 1) + Math.sin(spin + i) * 1.2; ctx.fillStyle = '#6b7384'; ctx.fillRect(34, y - 1.6, 30, 3.2); ctx.strokeRect(34, y - 1.6, 30, 3.2); }
+    ctx.fillStyle = '#1b1b22'; ctx.fillRect(60, -10, 5, 20);
+    if (firing && fs.phase !== 'startup') { ctx.fillStyle = '#ffe36a'; ctx.beginPath(); ctx.moveTo(66, -7); ctx.lineTo(66 + 14 + 8 * Math.sin(time * 50), 0); ctx.lineTo(66, 7); ctx.closePath(); ctx.fill(); }
+    if (R) { ctx.fillStyle = 'rgba(120,200,255,0.95)'; for (let i = 0; i < 3; i++) { const q = time * 4 + i * 2.1; ctx.fillRect(10 + Math.cos(q) * 24, -20 + Math.sin(q) * 8, 3.5, 3.5); } }
+    if (L) { for (let i = 0; i < 5; i++) { const q = time * 6 + i * 1.3; ctx.fillStyle = i % 2 ? '#ff7a1a' : '#ffd34a'; ctx.beginPath(); ctx.moveTo(4 + i * 6, -12); ctx.lineTo(8 + i * 6 + Math.sin(q) * 3, -24 - 4 * Math.sin(q)); ctx.lineTo(11 + i * 6, -12); ctx.closePath(); ctx.fill(); } }
     ctx.restore();
   }
   function drawChairShape(ctx, time, sc) {
@@ -547,9 +627,20 @@
     if (pose.spin !== undefined) sxScale *= Math.cos(pose.spin * 2.2) >= 0 ? Math.max(0.25, Math.cos(pose.spin * 2.2)) : Math.min(-0.25, Math.cos(pose.spin * 2.2));
     ctx.scale(sxScale * scale, scale);
     if (def.look.handstand && !(opts.fs && false)) { const hh = 150 * (def.look.height || 1); ctx.translate(0, -hh); ctx.rotate(Math.PI); pose = Object.assign({}, pose, { armF: [2.95, 0.05], armB: [3.25, 0.05] }); }
-    if (pose.rot) { const pivotY = -60 * (def.look.height || 1); if (Math.abs(pose.rot) > 1.6) { ctx.translate(0, pivotY); ctx.rotate(pose.rot); ctx.translate(0, -pivotY); } else { ctx.rotate(pose.rot); } }
-    if (def.look.wheelchair) drawChairFront(ctx, def, opts, opts.time || 0);
+    if (pose.rot && pose.flip) { const pivotY = -60 * (def.look.height || 1), k = pose.flip, py = -78 * (def.look.height || 1); /* pivot near body centre */ ctx.translate(0, py); ctx.rotate(pose.rot); ctx.translate(0, -py); } else if (pose.rot) { const pivotY = -60 * (def.look.height || 1); if (Math.abs(pose.rot) > 1.6) { ctx.translate(0, pivotY); ctx.rotate(pose.rot); ctx.translate(0, -pivotY); } else { ctx.rotate(pose.rot); } }
+    const held = !!(def.look.wid && /wheelchair$/.test(def.look.wid));
+    if (def.look.wheelchair || (held && !(pose.flip > 0.02))) drawChairFront(ctx, def, opts, opts.time || 0);
     const pts = drawFighterLocal(ctx, def, pose, opts.time || 0, opts);
+    if (held && pose.flip > 0.02) {
+      // undo the flip transform, then hold the chair overhead (above the upside-down fighter), swinging it toward the enemy
+      const py = -78 * (def.look.height || 1); ctx.translate(0, py); ctx.rotate(-pose.rot); ctx.translate(0, -py);
+      ctx.save(); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      const sw = Math.sin(pose.flip * Math.PI) * 0.0 + (opts.fs && opts.fs.phase === 'active' ? 0.5 : 0);
+      ctx.translate(10 + 26 * pose.flip, -196 + 30 * (1 - pose.flip)); ctx.rotate(-0.5 + sw + 0.6 * pose.flip); ctx.scale(0.85, 0.85);
+      drawChairShape(ctx, opts.time || 0, 1); chairRarity(ctx, def.look.wid, opts.time || 0);
+      ctx.restore();
+    }
+    if (def.look.wid && /minigun$/.test(def.look.wid) && pts) drawHeldGun(ctx, def, pts, opts);
     if (!def.look.handstand) drawV83Front(ctx, def, opts, opts.time || 0);
 
     ctx.restore();
