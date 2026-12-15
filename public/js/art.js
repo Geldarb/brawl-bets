@@ -70,6 +70,29 @@
 
   // Target pose from simulation state. sub = fractional tick (0..1) for interpolation.
   function targetPose(f, time, sub, matchOver) {
+    const p0 = targetPose0(f, time, sub, matchOver);
+    if (f.def && f.def.look && f.def.look.wheelchair) return chairPose(f, p0, time);
+    return p0;
+  }
+  // v0.8.4: seated in the chair while mounted; sitting low on the floor after the chair is thrown
+  function chairPose(f, p, time) {
+    const st = f.state;
+    if (st === 'ko' || (st === 'down' && !f.noChair)) return p;
+    p = copyPose(p); delete p.spin;
+    if (!f.noChair || (f.state === 'attack' && f.move && f.move.chairThrow && f.phase === 'startup')) {
+      p.legF = [1.42, -1.36]; p.legB = [1.26, -1.3]; p.lift = 0;
+      if (st === 'walk') { const w = Math.sin((f.walked || 0) * 0.08); p.armB = [0.9 + w * 0.5, 0.9]; }
+      if (st === 'down') { p.lean = -0.25; }
+      if (st === 'jump') { p.legF = [1.5, -1.5]; p.legB = [1.35, -1.45]; }
+    } else {
+      if (st === 'down' || st === 'thrown') return p;
+      p.legF = [1.5, -2.55]; p.legB = [1.15, -2.3]; p.lift = 0; p.lean = (p.lean || 0) * 0.5 + 0.08;
+      if (st === 'walk') { const w = Math.sin((f.walked || 0) * 0.12); p.armB = [-0.6 + w * 0.35, 0.5]; p.lean += w * 0.05; }
+      if (st === 'jump') p.lift = 0;
+    }
+    return p;
+  }
+  function targetPose0(f, time, sub, matchOver) {
     const st = f.state;
     const breathe = Math.sin(time * 4.2 + f.side * 1.3);
     let p;
@@ -198,7 +221,6 @@
       foot(e, a, shade(feet, k));
     };
     const fs = opts.fs || {};
-    if (lk.wheelchair && !fs.noChair) drawChair(ctx, lk, time, false);
     if (lk.cape) { const fl = Math.sin(time * 4) * 6; ctx.fillStyle = lk.cape; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sh[0] - 4, sh[1] - 4); ctx.quadraticCurveTo(sh[0] - 34 - fl, (sh[1] + hip[1]) / 2, -40 - fl * 1.5, -8); ctx.lineTo(-6, -14); ctx.quadraticCurveTo(hip[0] - 8, hip[1], sh[0] + 6, sh[1]); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     if (lk.weapon === 'blades' && !(lk.wid && drawWeaponArt(ctx, lk.wid, aBe, aBa, b, time, true))) drawWeapon(ctx, 'blade', aBe, aBa, b, true);
     drawArm(aBj, aBe, true);
@@ -466,12 +488,46 @@
       ctx.fillStyle = '#4a3020'; ctx.fillRect(-22, -104, 44, 9); ctx.strokeRect(-22, -104, 44, 9);
       for (let i = 0; i < 3; i++) { const x = -14 + i * 14; ctx.fillStyle = '#d93030'; ctx.fillRect(x - 4, -100, 8, 18); ctx.strokeRect(x - 4, -100, 8, 18); ctx.strokeStyle = '#ffd23d'; ctx.beginPath(); ctx.moveTo(x, -100); ctx.quadraticCurveTo(x + 4, -106, x + 1, -110); ctx.stroke(); ctx.strokeStyle = OUT; }
     }
-    if (lk.wheelchair && !fs.noChair) {
-      ctx.fillStyle = '#4b5566'; ctx.fillRect(14, -80, 46, 12); ctx.strokeRect(14, -80, 46, 12);
-      ctx.fillStyle = '#2a2a33'; for (let i = 0; i < 3; i++) ctx.fillRect(56, -79 + i * 4, 10, 2.5);
-      ctx.fillStyle = '#6b7686'; ctx.fillRect(20, -68, 12, 12); ctx.strokeRect(20, -68, 12, 12);
-    }
     if (fs.singed) { ctx.fillStyle = 'rgba(90,90,100,0.55)'; for (let i = 0; i < 3; i++) { const t = (time * 0.8 + i * 0.33) % 1; ctx.beginPath(); ctx.arc(-10 + i * 12 + Math.sin(time * 3 + i) * 4, -150 - t * 40, 7 + t * 8, 0, TAU); ctx.fill(); } ctx.fillStyle = 'rgba(30,30,30,0.35)'; ctx.beginPath(); ctx.ellipse(0, -120, 26, 40, 0, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+
+
+  // v0.8.4 wheelchair drawn in front of the body so it is fully visible; a loose chair rolls in from behind when returning
+  // still seated while winding up the Wheelchair Toss (the chair leaves when it is thrown)
+  const nc = (fs) => !!fs.noChair && !(fs.state === 'attack' && fs.move && fs.move.chairThrow && fs.phase === 'startup');
+  function drawChairFront(ctx, def, opts, time) {
+    const fs = opts.fs || {};
+    ctx.save(); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    if (nc(fs)) {
+      // returning chair rolls in during the last second
+      if (fs.chairT !== undefined && fs.chairT > 0 && fs.chairT < 60) {
+        const k = fs.chairT / 60, x = -150 * k - 10;
+        ctx.translate(x, 0); drawChairShape(ctx, time, 0.9); 
+      }
+      ctx.restore(); return;
+    }
+    drawChairShape(ctx, time, 1);
+    // minigun mounted on the side
+    ctx.fillStyle = '#4b5566'; ctx.fillRect(16, -66, 44, 11); ctx.strokeRect(16, -66, 44, 11);
+    ctx.fillStyle = '#2a2a33'; for (let i = 0; i < 3; i++) ctx.fillRect(58, -65 + i * 3.6, 9, 2.2);
+    ctx.restore();
+  }
+  function drawChairShape(ctx, time, sc) {
+    ctx.save(); ctx.scale(sc, sc);
+    const wheel = (x, y, r) => { ctx.fillStyle = '#23232c'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.stroke(); ctx.strokeStyle = '#c3ccdd'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, TAU); ctx.stroke(); for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + time * 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.76, y + Math.sin(a) * r * 0.76); ctx.stroke(); } ctx.strokeStyle = OUT; ctx.lineWidth = 3; ball(ctx, x, y, r * 0.18, '#e2e7f0'); };
+    // push handle + backrest
+    ctx.strokeStyle = '#8e2a22'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-30, -70); ctx.lineTo(-40, -112); ctx.stroke(); ctx.strokeStyle = OUT; ctx.lineWidth = 3;
+    ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(-34, -108); ctx.lineTo(-20, -106); ctx.lineTo(-16, -62); ctx.lineTo(-32, -62); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // big rear wheel and small front caster
+    wheel(-22, -28, 28); wheel(40, -10, 10);
+    // frame
+    ctx.strokeStyle = '#9aa4b8'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-22, -28); ctx.lineTo(-24, -60); ctx.lineTo(30, -58); ctx.lineTo(38, -20); ctx.stroke(); ctx.strokeStyle = OUT;
+    // seat
+    ctx.fillStyle = '#d9483b'; ctx.beginPath(); ctx.moveTo(-28, -64); ctx.lineTo(30, -62); ctx.lineTo(30, -52); ctx.lineTo(-28, -52); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // footrest
+    ctx.strokeStyle = '#9aa4b8'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(30, -56); ctx.lineTo(44, -22); ctx.stroke(); ctx.strokeStyle = OUT;
+    ctx.fillStyle = '#3a3a46'; ctx.fillRect(36, -20, 20, 6); ctx.strokeRect(36, -20, 20, 6);
     ctx.restore();
   }
 
@@ -492,8 +548,10 @@
     ctx.scale(sxScale * scale, scale);
     if (def.look.handstand && !(opts.fs && false)) { const hh = 150 * (def.look.height || 1); ctx.translate(0, -hh); ctx.rotate(Math.PI); pose = Object.assign({}, pose, { armF: [2.95, 0.05], armB: [3.25, 0.05] }); }
     if (pose.rot) { const pivotY = -60 * (def.look.height || 1); if (Math.abs(pose.rot) > 1.6) { ctx.translate(0, pivotY); ctx.rotate(pose.rot); ctx.translate(0, -pivotY); } else { ctx.rotate(pose.rot); } }
+    if (def.look.wheelchair) drawChairFront(ctx, def, opts, opts.time || 0);
     const pts = drawFighterLocal(ctx, def, pose, opts.time || 0, opts);
     if (!def.look.handstand) drawV83Front(ctx, def, opts, opts.time || 0);
+
     ctx.restore();
     return pts;
   }

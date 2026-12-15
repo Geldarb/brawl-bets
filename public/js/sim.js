@@ -180,7 +180,7 @@
       light: L({ name: 'Handstand Kick', anim: 'kick', range: 82, dmg: 4.5 }), heavy: H({ name: 'Inverted Spin Heel', anim: 'highkick', range: 100 }),
       sp: S('spin', 'Whirlwind Lotus', '#ff4fd8'),
       look: { skin: '#b5764a', hair: '#1b1430', hairStyle: 'ponytail', top: '#ff4fd8', sleeve: 'skin', pants: '#2ad4c8', shin: '#2ad4c8', feet: 'skin', glove: '#b5764a', belt: '#ffd23d', band: '#ffd23d', build: 0.88, height: 1, handstand: true } },
-    { id: 'ironside', name: 'Rex Ironside', title: 'Wheelchair Minigunner', style: 'ranged', blurb: 'Unstoppable minigunner. Bursts of fire from the chair, and a special that hurls the wheelchair itself. Then he fights on with his fists from the floor until it rolls back.',
+    { id: 'ironside', name: 'Steven Swifty', title: 'Wheelchair Minigunner', style: 'ranged', blurb: 'Unstoppable minigunner. Bursts of fire from the chair, and a special that hurls the wheelchair itself. Then he fights on with his fists from the floor until it rolls back.',
       stats: { power: 5.5, speed: 5, defence: 6, hp: 6, special: 5.5 }, aggr: 0.6,
       light: Object.assign(S('barrage', 'Minigun Burst', '#ffd23d'), { type: undefined, proj: 'bullet', noClash: true, dmg: 1.7, startup: 8, active: 16, recovery: 18, shots: [1, 6, 11], size: 20 }), heavy: Object.assign(S('barrage', 'Heavy Minigun Volley', '#ffd23d'), { type: undefined, proj: 'bullet', noClash: true, dmg: 2.2, startup: 12, active: 22, recovery: 24, shots: [1, 6, 11, 16], size: 22 }),
       sp: Object.assign(S('projectile', 'Wheelchair Toss', '#9fd8ff'), { proj: 'chair', dmg: 16, speed: 8, size: 44, chairThrow: true }),
