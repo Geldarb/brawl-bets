@@ -362,3 +362,23 @@ body.fvfmode .cards,body.fvfmode #pickHint,body.fvfmode #betInfoBtn,body.fvfmode
 .pprow{display:flex;align-items:center;gap:8px;margin-top:6px}.pprow b{width:78px;color:#fff;font-size:15px}.ppdots{display:flex;gap:4px;flex:1}.ppdots i{width:18px;height:18px;border-radius:50%;background:#2a1f4a;border:2px solid #16121f}.ppdots i.on{background:#ffd23d}
 .cnote.ppn{margin:0 0 2px;font-size:11px}.pairnote{color:#ffd23d}
 .sigbox .sw{width:36px;height:36px;border-radius:50%;border:3px solid #16121f}.sigbox .sw.sel{outline:3px solid #fff}
+/* v0.8.2 fighter slots */
+.slotintro{text-align:center;font-weight:800;color:#ffd23d;margin:4px 0 10px}
+.slotcard{display:block;width:100%;text-align:left;position:relative;margin:0 0 12px;padding:12px;background:#241a3d;border:4px solid #16121f;border-radius:18px;box-shadow:0 4px 0 #0c0716;color:#fff}
+.slotcard.cur{border-color:#ffd23d}
+.slotcard.empty{min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-style:dashed;border-color:#7a6aa8;background:#1b1330;color:#cfc3f0;font-size:20px;font-weight:900}
+.slotplus{font-size:34px;line-height:1;color:#ffd23d}
+.slotno{position:absolute;top:8px;right:12px;font-size:12px;font-weight:800;color:#b9a8e6}
+.slotrow{display:flex;gap:12px;align-items:center;margin-top:6px}
+.slotpic{width:84px;height:100px;flex:0 0 84px;background:#160f28;border-radius:12px}
+.slotinfo{flex:1;min-width:0;font-size:14px}
+.slotname{display:block;font-size:21px;color:#ffd23d;margin-bottom:2px}
+.slotsub{color:#cfc3f0;font-size:13px}
+.slotstats{font-size:12px;font-weight:800;margin-top:3px;letter-spacing:.3px}
+.slottag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;background:#3b2a66;font-weight:800;font-size:12px}
+.slotbtns{display:flex;gap:8px;margin-top:10px}
+.slotplay{flex:1;min-height:50px;font-size:17px;font-weight:900;background:linear-gradient(#3ef0ff,#1fb6d6);color:#07121a;border:3px solid #16121f;border-radius:14px;box-shadow:0 3px 0 #0c0716}
+.slotdel{min-width:54px;min-height:50px;font-size:20px}
+.slotconfirm{margin-top:10px;padding:10px;border-radius:12px;background:#4a1530;font-size:14px}
+.smallbtn.danger{background:#ff4d6d;color:#fff}
+.slotcard.retired{opacity:.95}

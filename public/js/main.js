@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.8.1';
+  const VERSION = '0.8.2';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -49,7 +49,8 @@
     if (save.champ && save.champ.paths) save.champ.paths.forEach((p) => { if (p.opp && p.opp.idx === 16) p.opp.idx = Sim.BOSS_IDX; });
     save.rosterN = R.length; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ }
   }
-  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+  function syncSlots() { if (save.champSlots) save.champSlots[save.champActive | 0] = save.champ || null; if (save.ufSlots) save.ufSlots[save.ufActive | 0] = save.uf || null; }
+  function persist() { syncSlots(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
   function setCoins(v, bump) {
     save.coins = Math.max(0, Math.round(v)); save.peak = Math.max(save.peak || 0, save.coins); persist();
     $('coinVal').textContent = save.coins;
@@ -197,7 +198,7 @@
   $('shopBtn').onclick = () => { renderShop(); show('shopScreen'); };
   $('trophyBtn').onclick = () => { renderTrophies(); show('trophyScreen'); };
   $('statsBtn').onclick = () => { if (owns('e:stats')) { renderStats(); show('statsScreen'); } else { shopTab = 'extras'; renderShop(); show('shopScreen'); } };
-  document.querySelectorAll('.backBtn').forEach((b) => { b.onclick = () => { if ((champView === 'hall' || champView === 'kit' || champView === 'legacy') && $('champScreen').classList.contains('active') && save.champ) { openChamp('hub'); return; } show('betScreen'); renderBet(); }; });
+  document.querySelectorAll('.backBtn').forEach((b) => { b.onclick = () => { if (!$('champScreen').classList.contains('active')) { show('betScreen'); renderBet(); return; } if ((champView === 'hall' || champView === 'kit' || champView === 'legacy') && save.champ) { openChamp('hub'); return; } if (champView === 'retired') { openChamp('slots'); return; } if (champView !== 'slots') { openChamp('slots'); return; } show('betScreen'); renderBet(); }; });
 
   // ---------- shop ----------
   let shopTab = 'fighters';
@@ -640,10 +641,11 @@
   function renderChampEntry() {
     renderUfEntry();
     const c = save.champ;
-    $('champBtn').innerHTML = c ? '👑 Continue ' + esc(c.name) + ' <small>🔥 ' + c.wins + ' win streak · tap to carry on</small>' : '👑 Champion Mode <small>build a fighter, survive the gauntlet</small>';
+    const cn = (save.champSlots || []).filter(Boolean).length, c1 = c || (save.champSlots || []).find(Boolean);
+    $('champBtn').innerHTML = cn ? '👑 Champion slots <small>' + cn + '/5 · ' + esc(c1.name) + (cn > 1 ? ' +' + (cn - 1) + ' more' : '') + ' · tap to pick a fighter</small>' : c ? '👑 Continue ' + esc(c.name) + ' <small>🔥 ' + c.wins + ' win streak · tap to carry on</small>' : '👑 Champion Mode <small>build a fighter, survive the gauntlet</small>';
     $('champRetire').style.display = c && !c.pending ? '' : 'none';
   }
-  $('champBtn').onclick = () => openChamp(save.champ ? 'hub' : 'create');
+  $('champBtn').onclick = () => openChamp('slots');
   $('champRetire').onclick = () => confirmRetire();
   function confirmRetire() {
     const c = save.champ; if (!c) return;
@@ -681,6 +683,8 @@
     if (champView === 'hall') return renderHall(el);
     if (champView === 'legacy') return renderLegacy(el);
     if (champView === 'kit') return save.champ ? renderKit(el) : renderCreate(el);
+    if (champView === 'slots') return renderSlots(el, 'champ');
+    if (champView === 'retired') return renderRetired(el, 'champ');
     renderHub(el);
   }
   function renderCreate(el) {
@@ -931,7 +935,8 @@
     save.legacy.pts += lp; save.legacy.earned = (save.legacy.earned || 0) + lp;
     save.hall.push({ name: c.name, style: c.style, look: c.look, streak: c.wins, perks: c.perks.length, moves: c.moves.length, earned: c.earned || 0, t: Date.now(), lp, retired: !!retired });
     save.hall.sort((a, b) => b.streak - a.streak || b.t - a.t); save.hall.length = Math.min(save.hall.length, 20);
-    save.bestStreak = Math.max(save.bestStreak || 0, c.wins); save.champ = null; persist();
+    save.bestStreak = Math.max(save.bestStreak || 0, c.wins); slotRetire('champ', c, retired ? 'retired run' : 'run ended');
+    save.champ = null; persist();
     return lp;
   }
   function champFinish() {
@@ -1323,13 +1328,91 @@
   const fmtLeft = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + 'h ' + String(m).padStart(2, '0') + 'm ' : m + ':') + String(x).padStart(2, '0') + (h ? 's' : ''); };
   function ufNewDraft() { const d = newDraft(); return { name: '', style: d.style, look: d.look, stats: { power: 5, speed: 5, defence: 5, hp: 5, special: 5 }, ag: 55, far: 40, risk: 50, rules: [{ if: 'hpLow', then: 'defensive' }, { if: 'manaFull', then: 'special' }], stance: 'tiger', pers: 'calm' }; }
   const ufLeft = (d) => U.START_PTS - C.STAT_KEYS.reduce((t, k) => t + d.stats[k], 0);
+  // ---------- v0.8.2 fighter slots (5 per mode, one shared coin wallet) ----------
+  const SLOT_N = 5;
+  let slotDel = null;
+  const slotKey = (m) => (m === 'uf' ? 'uf' : 'champ');
+  function slotRetire(m, c, why) {
+    const k = m === 'uf' ? 'ufRetired' : 'champRetired'; if (!Array.isArray(save[k])) save[k] = [];
+    let snap; try { snap = JSON.parse(JSON.stringify(c)); } catch (e) { return; }
+    delete snap.pending; snap._why = why; snap._t = Date.now();
+    save[k].unshift(snap); save[k].length = Math.min(save[k].length, 30);
+  }
+  function initSlots() {
+    const fix = (a) => { const o = Array.isArray(a) ? a.slice(0, SLOT_N) : []; while (o.length < SLOT_N) o.push(null); return o.map((x) => (x && typeof x === 'object' ? x : null)); };
+    const same = (a, b) => { try { return JSON.stringify(a || null) === JSON.stringify(b || null); } catch (e) { return false; } };
+    [['champ', 'champSlots', 'champActive', 'champRetired'], ['uf', 'ufSlots', 'ufActive', 'ufRetired']].forEach(([k, sk, ak, rk]) => {
+      if (!Array.isArray(save[rk])) save[rk] = [];
+      if (!Array.isArray(save[sk])) { save[sk] = [save[k] && typeof save[k] === 'object' ? save[k] : null, null, null, null, null]; save[ak] = 0; }
+      else {
+        save[sk] = fix(save[sk]);
+        let a = save[ak] | 0; if (a < 0 || a >= SLOT_N) a = 0; save[ak] = a;
+        // the active fighter mirror wins if something edited it directly
+        if (!same(save[k], save[sk][a])) save[sk][a] = save[k] && typeof save[k] === 'object' ? save[k] : null;
+      }
+      save[k] = save[sk][save[ak]];
+    });
+  }
+  initSlots();
+  function slotSelect(m, i) {
+    syncSlots();
+    if (m === 'uf') { save.ufActive = i; save.uf = save.ufSlots[i]; } else { save.champActive = i; save.champ = save.champSlots[i]; }
+    persist();
+  }
+  function slotPortrait(look, w, h) { const cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2; const g = cv.getContext('2d'); g.scale(2, 2); try { Art.drawFighter(g, { look }, Art.POSES.idle, w / 2, h - 6, 0.62 / ((look && look.height) || 1), 1, {}); } catch (e) { /* ignore */ } return cv.toDataURL(); }
+  function slotInfo(m, c, now) {
+    if (m === 'uf') {
+      const live = U.capped(U.effStats(c, now));
+      return { line: '🪜 Rank <b>#' + c.rank + '</b> · best #' + c.best, sub: c.wins + 'W-' + c.losses + 'L · ' + esc(U.evoTitle(c)), stats: live, tag: c.train ? (c.train.end <= now ? '🏋 training done!' : '🏋 training · ' + fmtLeft(c.train.end - now) + ' left') : '' };
+    }
+    const sigs = (c.sigs || []).length || (c.sig ? 1 : 0);
+    return { line: '🔥 <b>' + c.wins + '</b> win streak', sub: (c.weapon ? '🗡 ' + esc((C.WEAPON && C.WEAPON[c.weapon] && C.WEAPON[c.weapon].name) || c.weapon) + ' · ' : '') + sigs + ' signature' + (sigs === 1 ? '' : 's'), stats: c.stats, tag: c.pending ? '⚔ fight in progress' : '' };
+  }
+  const slotStatLine = (st) => C.STAT_KEYS.map((k) => k.slice(0, 3).toUpperCase() + ' ' + Math.round((st && st[k]) || 0)).join(' · ');
+  function renderSlots(el, m) {
+    const now = Date.now(), slots = m === 'uf' ? save.ufSlots : save.champSlots, act = m === 'uf' ? save.ufActive : save.champActive, ret = m === 'uf' ? save.ufRetired : save.champRetired;
+    const used = slots.filter(Boolean).length;
+    if (m === 'uf') $('ufHead').textContent = '🥊 Fighter slots'; else $('champHead').textContent = '👑 Champion slots';
+    el.innerHTML = '<div class="slotintro">' + used + '/' + SLOT_N + ' slots used · one shared coin wallet</div>' + slots.map((c, i) => {
+      if (!c) return '<button class="slotcard empty" data-slotnew="' + i + '"><span class="slotno">Slot ' + (i + 1) + '</span><span class="slotplus">＋</span><b>Create fighter</b></button>';
+      const inf = slotInfo(m, c, now), del = slotDel === m + i;
+      return '<div class="slotcard' + (i === act ? ' cur' : '') + '" data-slot="' + i + '"><span class="slotno">Slot ' + (i + 1) + (i === act ? ' · last played' : '') + '</span>' +
+        '<div class="slotrow"><img class="slotpic" alt="" src="' + slotPortrait(C.lookOf(c), 84, 100) + '"><div class="slotinfo"><b class="slotname">' + esc(c.name) + '</b><div>' + inf.line + '</div><div class="slotsub">' + inf.sub + '</div><div class="slotstats">' + slotStatLine(inf.stats) + '</div>' + (inf.tag ? '<div class="slottag"' + (m === 'uf' && c.train ? ' data-traintag="' + i + '"' : '') + '>' + inf.tag + '</div>' : '') + '</div></div>' +
+        (del ? '<div class="slotconfirm">Delete <b>' + esc(c.name) + '</b>? They move to the Retired gallery and this slot is freed.<div class="slotbtns"><button class="smallbtn danger" data-slotyes="' + i + '">Yes, delete</button><button class="smallbtn" data-slotno="1">Keep</button></div></div>'
+          : '<div class="slotbtns"><button class="slotplay" data-slotplay="' + i + '">▶ ' + (m === 'uf' ? 'Continue career' : 'Continue run') + '</button><button class="smallbtn slotdel" data-slotdel="' + i + '">🗑</button></div>') + '</div>';
+    }).join('') + '<button class="smallbtn wide" id="slotRetired">🏛 Retired gallery (' + ret.length + ')</button>';
+    el.querySelectorAll('[data-slotplay]').forEach((b) => { b.onclick = () => { slotDel = null; slotSelect(m, +b.dataset.slotplay); if (m === 'uf') openUf('career'); else openChamp('hub'); }; });
+    el.querySelectorAll('[data-slotnew]').forEach((b) => { b.onclick = () => { slotDel = null; slotSelect(m, +b.dataset.slotnew); if (m === 'uf') { ufDraft = null; openUf('create'); } else { draft = null; openChamp('create'); } }; });
+    el.querySelectorAll('[data-slotdel]').forEach((b) => { b.onclick = () => { slotDel = m + b.dataset.slotdel; renderSlots(el, m); }; });
+    el.querySelectorAll('[data-slotno]').forEach((b) => { b.onclick = () => { slotDel = null; renderSlots(el, m); }; });
+    el.querySelectorAll('[data-slotyes]').forEach((b) => { b.onclick = () => {
+      const i = +b.dataset.slotyes; slotDel = null; syncSlots();
+      const c = slots[i]; if (c) { slotRetire(m, c, 'deleted'); slots[i] = null; if (i === act) { if (m === 'uf') save.uf = null; else save.champ = null; } persist(); }
+      renderSlots(el, m); renderBet();
+    }; });
+    $('slotRetired').onclick = () => { slotDel = null; if (m === 'uf') openUf('retired'); else openChamp('retired'); };
+    if (m === 'uf' && slots.some((c) => c && c.train)) ufTimer = setInterval(() => el.querySelectorAll('[data-traintag]').forEach((t) => { const c = slots[+t.dataset.traintag]; if (c && c.train) t.textContent = c.train.end <= Date.now() ? '🏋 training done!' : '🏋 training · ' + fmtLeft(c.train.end - Date.now()) + ' left'; }), 1000);
+  }
+  function renderRetired(el, m) {
+    const ret = m === 'uf' ? save.ufRetired : save.champRetired;
+    if (m === 'uf') $('ufHead').textContent = '🏛 Retired fighters'; else $('champHead').textContent = '🏛 Retired champions';
+    el.innerHTML = (ret.length ? '' : '<div class="slotintro">No retired fighters yet. Deleted fighters and finished runs/careers appear here.</div>') + ret.map((c) => {
+      const inf = slotInfo(m, c, c._t || Date.now());
+      const extra = m === 'uf' ? 'Score ' + (c.score || 0) + ' · ' + (c.fights || 0) + ' fights' : 'Earned ' + (c.earned || 0) + ' coins · ' + ((c.perks || []).length) + ' perks · ' + ((c.moves || []).length) + ' moves';
+      return '<div class="slotcard retired"><span class="slotno">' + esc(c._why || 'retired') + ' · ' + new Date(c._t || Date.now()).toLocaleDateString('en-GB') + '</span>' +
+        '<div class="slotrow"><img class="slotpic" alt="" src="' + slotPortrait(C.lookOf(c), 84, 100) + '"><div class="slotinfo"><b class="slotname">' + esc(c.name) + '</b><div>' + inf.line + '</div><div class="slotsub">' + inf.sub + '</div><div class="slotstats">' + slotStatLine(inf.stats) + '</div><div class="slotsub">' + extra + '</div></div></div></div>';
+    }).join('') + '<button class="bigbtn" id="retBack">Back to slots</button>';
+    $('retBack').onclick = () => { if (m === 'uf') openUf('slots'); else openChamp('slots'); };
+  }
+
   function renderUfEntry() {
     const c = save.uf, b = $('ufBtn'); if (!b) return;
-    b.innerHTML = c ? '🥊 Ultimate Fighter <small>#' + c.rank + ' ' + esc(c.name) + ' · ' + c.wins + '-' + c.losses + (c.train ? ' · 🏋 training' : '') + ' · tap to carry on</small>' : '🥊 Ultimate Fighter <small>build a fighter, climb the world rankings</small>';
+    const un = (save.ufSlots || []).filter(Boolean).length, u1 = c || (save.ufSlots || []).find(Boolean), ut = (save.ufSlots || []).filter((o) => o && o.train).length;
+    b.innerHTML = un ? '🥊 Ultimate Fighter slots <small>' + un + '/5 · ' + esc(u1.name) + (un > 1 ? ' +' + (un - 1) + ' more' : '') + (ut ? ' · 🏋 ' + ut + ' training' : '') + ' · tap to pick a fighter</small>' : c ? '🥊 Ultimate Fighter <small>#' + c.rank + ' ' + esc(c.name) + ' · ' + c.wins + '-' + c.losses + (c.train ? ' · 🏋 training' : '') + ' · tap to carry on</small>' : '🥊 Ultimate Fighter <small>build a fighter, climb the world rankings</small>';
   }
   function openUf(view) { ufView = view || (save.uf ? 'career' : 'create'); if (ufView === 'create' && !ufDraft) ufDraft = ufNewDraft(); show('ufScreen'); renderUf(); }
-  $('ufBtn').onclick = () => openUf();
-  $('ufBack').onclick = () => { if (save.uf && ufView !== 'career' && ufView !== 'create') { openUf('career'); return; } clearInterval(ufTimer); show('betScreen'); renderBet(); };
+  $('ufBtn').onclick = () => openUf('slots');
+  $('ufBack').onclick = () => { if (ufView === 'slots') { clearInterval(ufTimer); show('betScreen'); renderBet(); return; } if (ufView === 'retired') { openUf('slots'); return; } if (ufView === 'career' || ufView === 'create' || !save.uf) { openUf('slots'); return; } if (save.uf && ufView !== 'career' && ufView !== 'create') { openUf('career'); return; } clearInterval(ufTimer); show('betScreen'); renderBet(); };
   function ufKeep(fn) { const el = $('ufBody'), y = el.scrollTop; fn(); el.scrollTop = y; }
   function slider(key, l, r, v) { return '<div class="ufsl"><div class="ufsll"><span>' + l + '</span><b id="sv_' + key + '">' + v + '</b><span>' + r + '</span></div><input type="range" min="0" max="100" step="5" value="' + v + '" data-sl="' + key + '"></div>'; }
   function brainHtml(d) {
@@ -1351,14 +1434,17 @@
   }
   function renderUf() {
     const el = $('ufBody'); champWinTok++; clearInterval(ufTimer); $('ufCoins').textContent = save.coins;
+    (save.ufSlots || []).forEach((o, i) => { if (o && o !== save.uf && i !== save.ufActive) { const f2 = U.finishTrain(o, Date.now()); if (f2) { persist(); setTimeout(() => showMsg('Training complete! 🏋', '<b>' + esc(o.name) + '</b> (slot ' + (i + 1) + ') finished camp' + (f2.pts ? ': <b>+' + f2.pts + ' stat points</b> to spend' : '') + '.', 'Nice!'), 0); } } });
     const c = save.uf;
     if (c) { const fin = U.finishTrain(c, Date.now()); if (fin) { persist(); setTimeout(() => showMsg('Training complete! 🏋', fin.kind === 'quick' ? '+' + (fin.n || 1) + ' <b>' + fin.gain + '</b> and a little less tired.' : (fin.kind === 'afk' || fin.kind === 'long') ? 'Camp done' + (fin.mins ? ' after ' + (fin.mins >= 60 ? Math.floor(fin.mins / 60) + 'h ' + (fin.mins % 60 ? fin.mins % 60 + 'm' : '') : fin.mins + ' min') : '') + ': <b>+' + fin.pts + ' stat points</b> to spend, fully rested and healed.' : 'Fully rested. Fatigue and injuries cleared.', 'Nice!'), 0); } }
-    if (!c && ufView !== 'create' && ufView !== 'board') ufView = 'create';
+    if (!c && ufView !== 'create' && ufView !== 'board' && ufView !== 'slots' && ufView !== 'retired') ufView = 'create';
     if (ufView === 'create') return ufCreate(el);
     if (ufView === 'plan') return ufPlan(el);
     if (ufView === 'camp') return ufCamp(el);
     if (ufView === 'me' || ufView === 'ladder') { (ufView === 'me' ? ufMe : ufLadder)(el); el.querySelectorAll('[data-ufnav]').forEach((b) => { b.onclick = () => openUf(b.dataset.ufnav); }); return; }
     if (ufView === 'board') return ufBoard(el);
+    if (ufView === 'slots') return renderSlots(el, 'uf');
+    if (ufView === 'retired') return renderRetired(el, 'uf');
     ufCareer(el);
   }
   function ufCreate(el) {
@@ -1438,7 +1524,8 @@
   function ufArchive() {
     const c = save.uf; if (!c) return;
     save.ufBoard.push({ name: c.name, style: c.style, title: U.evoTitle(c), best: c.best, wins: c.wins, losses: c.losses, score: c.score, defences: c.defences || 0, t: Date.now() });
-    save.ufBoard.sort((a, b) => b.score - a.score); save.ufBoard.length = Math.min(save.ufBoard.length, 20); save.uf = null; persist();
+    save.ufBoard.sort((a, b) => b.score - a.score); save.ufBoard.length = Math.min(save.ufBoard.length, 20); slotRetire('uf', c, 'career ended');
+    save.uf = null; persist();
   }
   function ufBestUpdate(c) { const b = save.ufBest; b.rank = b.rank ? Math.min(b.rank, c.best) : c.best; b.wins = Math.max(b.wins, c.wins); b.score = Math.max(b.score, c.score); }
   function ufCamp(el) {
@@ -1581,8 +1668,8 @@
     const b = save.bet;
     if (b.simV !== Sim.SIM_VERSION) { save.bet = null; setCoins(save.coins + b.stake); showMsg('Bet refunded', 'Brawl Bets was updated mid-fight, so your ' + b.stake + '-coin bet has been refunded.', 'OK'); }
     else { const m = Sim.simulateMatch(b.a, b.b, b.seed), res = settle(b, Sim.recordOf(m)); showMsg('While you were away…', R[m.ids[m.winner]].name + ' won your last fight.<br>' + (res.won ? 'You collected <b>' + res.payout + ' coins</b>!' : 'Your ' + b.stake + ' coin bet was lost.'), 'OK'); }
-  } else if (save.uf && save.uf.pending) showMsg('Fight interrupted!', 'Your Ultimate Fighter bout was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => ufFight());
-  else if (save.champ && save.champ.pending) showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true));
+  } else if (save.ufSlots.some((o) => o && o.pending)) { const pi = save.ufSlots.findIndex((o) => o && o.pending); if (save.ufSlots[pi] !== save.uf) slotSelect('uf', pi); showMsg('Fight interrupted!', 'Your Ultimate Fighter bout was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => ufFight()); }
+  else if (save.champSlots.some((o) => o && o.pending)) { const pi = save.champSlots.findIndex((o) => o && o.pending); if (save.champSlots[pi] !== save.champ) slotSelect('champ', pi); showMsg('Fight interrupted!', 'Your champion\'s fight was cut short, so it replays from the bell. Same seed, same fight.', 'Ring the bell', () => champFight(true)); }
   else if (migrateNote) showMsg('Welcome to v0.8!', migrateNote, 'Nice!');
   else checkBroke();
   window.__BB = { get ufWin() { return ufWin; }, get ufView() { return ufView; }, openUf, renderUf, U, get mpSteps() { return mpSteps; }, get mp() { return mp; }, myPid, openStatsInfo, renderChampEntry, version: VERSION, quality: () => ({ dpr, qCap }), save, pool, arenaPool, newMatchup, CAT, C, openChamp, get champView() { return champView; }, get champWin() { return champWin; }, get mu() { return mu; }, get match() { return match; }, get speed() { return speed; } };
