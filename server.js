@@ -71,11 +71,30 @@ function clampSpec(v, depth) {
   return null;
 }
 const EMOTES = 12, CHAT_MAX = 80;
-function view(room) {
-  return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight, h2h: room.h2h, chat: room.chat,
+function view(room, forPid) {
+  let draftView = null;
+  if (room.draft) {
+    const d = room.draft, mine = forPid && d.byPid ? d.byPid[forPid] : null;
+    draftView = {
+      extreme: !!d.extreme,
+      arena: d.arena,
+      drafters: d.drafters || [],
+      progress: (d.drafters || []).map((pid) => {
+        const st = d.byPid[pid], pl = room.players.get(pid);
+        return { pid, nick: pl ? pl.nick : 'Player', connected: !!(pl && pl.ws && pl.ws.open), step: st ? st.step : 0, done: !!(st && st.step >= 8) };
+      }),
+      you: mine ? {
+        step: mine.step,
+        offerSeeds: mine.offerSeeds.slice(0, Math.min(8, mine.step + 1)),
+        fighterChoices: mine.fighterChoices,
+        relicChoices: mine.relicChoices,
+      } : null,
+    };
+  }
+  return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight, draft: draftView, h2h: room.h2h, chat: room.chat,
     players: [...room.players.values()].map((p) => ({ pid: p.pid, nick: p.nick, connected: !!(p.ws && p.ws.open), bet: p.bet, result: p.result, hasFighter: !!p.spec })) };
 }
-function broadcast(room) { const v = view(room), now = Date.now(); for (const p of room.players.values()) if (p.ws && p.ws.open) p.ws.send({ t: 'state', room: v, you: p.pid, now }); }
+function broadcast(room) { const now = Date.now(); for (const p of room.players.values()) if (p.ws && p.ws.open) p.ws.send({ t: 'state', room: view(room, p.pid), you: p.pid, now }); }
 function connected(room) { return [...room.players.values()].filter((p) => p.ws && p.ws.open); }
 function maybeStart(room) {
   if (room.phase !== 'betting' || !room.matchup) return;
@@ -88,8 +107,15 @@ function maybeStart(room) {
   broadcast(room);
 }
 function newRound(room, matchup) {
-  room.round++; room.phase = 'betting'; room.fight = null;
+  room.round++; room.phase = 'betting'; room.fight = null; room.draft = null;
   room.matchup = Object.assign(matchup, { oddsSeed: rnd32() });
+  for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
+  broadcast(room);
+}
+function newDraftLobby(room, arena, extreme) {
+  room.round++; room.phase = 'draft_wait'; room.fight = null;
+  room.matchup = { draft: true, extreme: !!extreme, arena, oddsSeed: rnd32() };
+  room.draft = { extreme: !!extreme, arena, drafters: [], byPid: {} };
   for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
   broadcast(room);
 }
@@ -111,6 +137,54 @@ function handle(ws, m, ctx) {
   }
   const room = ctx.room, p = ctx.p; if (!room || !p) return;
   const isHost = room.host === p.pid;
+  if (m.t === 'matchup' && isHost && room.phase !== 'fighting' && m.draft) {
+    const arena = int(m.arena, 0, 31); if (arena === null) return;
+    return newDraftLobby(room, arena, !!m.extreme);
+  }
+  if (m.t === 'draft_opts' && isHost && room.phase === 'draft_wait' && room.draft) {
+    room.draft.extreme = !!m.extreme;
+    if (room.matchup) room.matchup.extreme = !!m.extreme;
+    return broadcast(room);
+  }
+  if (m.t === 'draft_start' && isHost && room.phase === 'draft_wait' && room.draft) {
+    const on = connected(room);
+    if (on.length < 2) return ws.send({ t: 'err', msg: 'Need 2 players in the room to start the draft.' });
+    const drafters = on.slice(0, 2).map((q) => q.pid);
+    room.phase = 'drafting'; room.draft.drafters = drafters; room.draft.byPid = {};
+    for (const pid of drafters) {
+      room.draft.byPid[pid] = { step: 0, offerSeeds: Array.from({ length: 8 }, () => rnd32()), fighterChoices: [], relicChoices: [] };
+    }
+    return broadcast(room);
+  }
+  if (m.t === 'draft_cancel' && isHost && room.phase === 'drafting' && room.draft) {
+    room.phase = 'draft_wait'; room.draft.drafters = []; room.draft.byPid = {};
+    return broadcast(room);
+  }
+  if (m.t === 'draft_pick' && room.phase === 'drafting' && room.draft && room.draft.byPid[p.pid]) {
+    const st = room.draft.byPid[p.pid], step = int(m.step, 0, 7), ch = int(m.choice, 0, 2);
+    if (step === null || ch === null || st.step !== step) return;
+    if (step < 5) st.fighterChoices.push(ch); else st.relicChoices.push(ch);
+    st.step++;
+    if (room.draft.drafters.every((pid) => room.draft.byPid[pid] && room.draft.byPid[pid].step >= 8)) {
+      // Both players locked all 5 fighters + 3 relics: roll fresh random fight seed NOW (never fixed in advance)
+      room.phase = 'fighting';
+      room.fight = {
+        id: room.round + '-' + rnd32().toString(36),
+        seed: rnd32(),
+        startAt: Date.now() + 4500,
+        speeds: [[0, 1]],
+        draft: {
+          extreme: !!room.draft.extreme,
+          arena: room.draft.arena,
+          sides: room.draft.drafters.map((pid) => {
+            const pl = room.players.get(pid), s = room.draft.byPid[pid];
+            return { pid, nick: pl ? pl.nick : 'Player', offerSeeds: s.offerSeeds, fighterChoices: s.fighterChoices, relicChoices: s.relicChoices };
+          }),
+        },
+      };
+    }
+    return broadcast(room);
+  }
   if (m.t === 'matchup' && isHost && room.phase !== 'fighting' && m.fvf) {
     const arena = int(m.arena, 0, 31); if (arena === null) return;
     return newRound(room, { fvf: true, arena });
@@ -152,6 +226,11 @@ function handle(ws, m, ctx) {
     if (room.fight.fvf && winner !== null && !room.fight.recorded) {
       room.fight.recorded = true; const [A, B] = room.fight.fvf, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.fvf[winner].nick;
       const r = room.h2h[key] || (room.h2h[key] = {}); r[w] = (r[w] || 0) + 1; room.fight.fvfWinner = winner;
+      if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
+    }
+    if (room.fight.draft && winner !== null && !room.fight.recorded) {
+      room.fight.recorded = true; const [A, B] = room.fight.draft.sides, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.draft.sides[winner].nick;
+      const r = room.h2h[key] || (room.h2h[key] = {}); r[w] = (r[w] || 0) + 1; room.fight.draftWinner = winner;
       if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
     }
     if (room.phase === 'fighting') room.phase = 'done';

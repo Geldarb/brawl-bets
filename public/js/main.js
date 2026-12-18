@@ -1,8 +1,8 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.8.5';
-  const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp;
+  const VERSION = '0.9.0';
+  const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp, D = window.BBDraft;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
   const START_COINS = 100, TOPUP = 100, MC_SIMS = 400, SCOUT_COST = 25, BOSS_CHANCE = 0.1;
@@ -148,6 +148,7 @@
     renderChampEntry();
     if (!mu) return;
     if (mu.fvf) { renderFvf(); return; }
+    if (mu.draft) { renderDraft(); return; }
     const ready = !!mu.odds;
     [$('cardA'), $('cardB')].forEach((el, i) => { el.classList.toggle('picked', mu.pick === i); el.querySelector('.oddsVal').textContent = ready ? mu.odds.odds[i].toFixed(2) : '…'; });
     $('pickHint').textContent = !ready ? 'The bookies are crunching ' + MC_SIMS + ' practice fights…' : mu.pick < 0 ? 'Tap a fighter to back them' : 'Backing ' + R[mu.pick === 0 ? mu.a : mu.b].name;
@@ -308,10 +309,27 @@
   window.addEventListener('resize', () => { if (match) resize(); });
 
   function startFight(b) { mpPendSpeed = null;
-    bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null; match = Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed); speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
+    bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null;
+    match = b.draft ? Sim.createDraftMatch(b.draft.sides[0].defs, b.draft.sides[1].defs, b.seed, { extreme: !!b.draft.extreme }) : Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed);
+    speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
+    document.body.classList.toggle('draftfight', !!b.draft);
+    document.body.classList.toggle('draftextreme', !!(b.draft && b.draft.extreme));
+    if (!b.draft) $('draftReveal').classList.remove('show');
     updateFF(); show('fightScreen'); resize();
     $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
     ['A', 'B'].forEach((L, i) => { const mg = !!match.f[i].def.magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
+    if (b.draft) {
+      const [sA, sB] = b.draft.sides;
+      $('dnickA').textContent = sA.nick; $('dnickB').textContent = sB.nick;
+      $('drelicsA').innerHTML = sA.relics.map((id) => '<span title="' + esc(D.RELIC_MAP[id].name + ': ' + D.RELIC_MAP[id].desc) + '">' + D.RELIC_MAP[id].icon + '</span>').join('');
+      $('drelicsB').innerHTML = sB.relics.map((id) => '<span title="' + esc(D.RELIC_MAP[id].name + ': ' + D.RELIC_MAP[id].desc) + '">' + D.RELIC_MAP[id].icon + '</span>').join('');
+      $('dextBadge').textContent = b.draft.extreme ? '⚡ EXTREME' : '';
+      const revCol = (sd) => '<div class="drev-col"><b>' + esc(sd.nick) + '</b>' + sd.specs.map((sp, i) => '<div class="drf">' + (i + 1) + '. ' + esc(sp.name) + ' · ' + esc(C.WEAPON[sp.weapon] ? C.WEAPON[sp.weapon].name : sp.styleName) + '</div>').join('') + '<div class="drrel">' + sd.relics.map((id) => '<span title="' + esc(D.RELIC_MAP[id].name) + '">' + D.RELIC_MAP[id].icon + ' ' + esc(D.RELIC_MAP[id].name) + '</span>').join('') + '</div></div>';
+      $('draftReveal').innerHTML = '<div class="drev-head">' + (b.draft.extreme ? '⚡ EXTREME TEAMS REVEALED!' : '⚔️ BOTH TEAMS REVEALED!') + '</div><div class="drev-cols">' + revCol(sA) + revCol(sB) + '</div>';
+      $('draftReveal').classList.add('show');
+      $('slip').innerHTML = '⚔️ <b>Draft Tournament' + (b.draft.extreme ? ' · EXTREME' : '') + '</b> · room ' + b.mp + '<br>' + esc(sA.nick) + ' vs ' + esc(sB.nick) + ' · no coins staked';
+      $('feed').innerHTML = ''; lastT = performance.now(); return;
+    }
     if (b.fvf) { $('slip').innerHTML = '🥊 <b>Fighter vs Fighter</b> · room ' + b.mp + '<br>' + esc(b.fvf[0].nick) + ' vs ' + esc(b.fvf[1].nick) + ' · bragging rights'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.mp) { $('slip').innerHTML = '👥 <b>Room ' + b.mp + '</b><br>' + (b.watch ? 'Just watching' : b.stake + ' on ' + R[b.pick === 0 ? b.a : b.b].name.split(' ')[0] + ' @ ' + b.odds.toFixed(2) + ' → ' + Math.round(b.stake * b.odds)); $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.uf) { $('slip').innerHTML = '🥊 <b>Ultimate Fighter</b> · #' + save.uf.rank + ' vs #' + save.uf.opp.rank + (save.uf.opp.rival ? ' (rival!)' : '') + '<br>Win: +' + U.coinsFor(save.uf, save.uf.opp, true) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
@@ -347,6 +365,14 @@
   function handleEvents() {
     for (const e of match.events) {
       if (e.type === 'round') { Au.bell(); const fin = match.f[0].wins === 1 && match.f[1].wins === 1; announce(fin ? 'FINAL ROUND' : 'ROUND ' + e.round, 'round'); Snd.say(fin ? 'Final round' : 'Round ' + NUM_WORDS[e.round - 1].toLowerCase()); }
+      else if (e.type === 'bout') {
+        Au.bell();
+        $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
+        ['A', 'B'].forEach((L, i) => { const mg = !!match.f[i].def.magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
+        if (e.nextSide !== undefined) { disp[e.nextSide] = null; hudTrail[e.nextSide] = 1; }
+        announce('BOUT ' + e.bout, 'round');
+        if (e.bout > 1 && e.winnerSide !== undefined) feed('<b>' + esc(match.f[e.winnerSide].def.name) + '</b> stays in (' + e.stayHp + ' HP) vs <b>' + esc(e.nextName) + '</b>!');
+      }
       else if (e.type === 'fight') { announce('FIGHT!', 'fight'); Snd.say('Fight!'); }
       else if (e.type === 'ko' || e.type === 'time' || e.type === 'decision') {
         const wn = match.f[e.winner].def.name;
@@ -379,7 +405,7 @@
     if (bet && bet.mp && mpFightSync) { // multiplayer: follow the shared server clock instead of local time
       const f = mpFightSync, target = mpTargetSteps(f), sp = mpSpeedNow(f);
       if (sp !== speed) { speed = sp; updateFF(); }
-      if (target === 0) { const left = Math.ceil((f.startAt - srvNow()) / 1000); if (left !== mpLastCount && left > 0) { mpLastCount = left; announce('STARTS IN ' + left, 'round'); } }
+      if (target === 0) { const left = Math.ceil((f.startAt - srvNow()) / 1000); if (left !== mpLastCount && left > 0) { mpLastCount = left; announce('STARTS IN ' + left, 'round'); } } else if (bet && bet.draft) { $('draftReveal').classList.remove('show'); }
       if (target - mpSteps > 180) { while (mpSteps < target - 2 && match.phase !== 'over') { Sim.step(match); mpSteps++; match.events.length = 0; } prev = snap(match); }
       while (mpSteps < target && steps < 60 && match.phase !== 'over') { prev = snap(match); Sim.step(match); mpSteps++; steps++; handleEvents(); }
       acc = 1;
@@ -451,6 +477,19 @@
       disp[i] = Art.smoothPose(disp[i], tgt, dt * Math.min(speed, 3));
       const [sx, sy] = toS(pos[i].x, pos[i].y);
       if (d.look.aura) { const g = ctx.createRadialGradient(sx, sy - 100 * scale, 10, sx, sy - 100 * scale, 130 * scale); g.addColorStop(0, d.look.aura + '88'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = 0.6 + 0.3 * Math.sin(time * 3); ctx.beginPath(); ctx.arc(sx, sy - 100 * scale, 130 * scale, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+      if (d.extreme && f.alpha > 0.2) {
+        ctx.save();
+        for (let k = 0; k < 2; k++) {
+          const ph = (time * 1.4 + k * 0.5) % 1;
+          ctx.globalAlpha = 0.55 * (1 - ph);
+          ctx.strokeStyle = k === 0 ? '#ffd23d' : '#ff3d8b';
+          ctx.lineWidth = 3.5 * scale;
+          ctx.beginPath();
+          ctx.ellipse(sx, groundY, (36 + ph * 62) * scale, (7 + ph * 11) * scale, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, true);
       Art.drawFighter(ctx, d, disp[i], sx, sy, scale, f.face, { alpha: f.alpha, shadowY: groundY, time, fs: f });
       if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, false);
@@ -572,6 +611,22 @@
     });
     const left = Math.max(0, Math.ceil((Sim.ROUND_TICKS - match.clock) / 60));
     const tEl = $('timer'); tEl.textContent = left; tEl.classList.toggle('low', left <= 5);
+    if (match.draft) {
+      const dr = match.draft;
+      const bTxt = 'BOUT ' + dr.bout;
+      if (hudLast.dbout !== bTxt) { hudLast.dbout = bTxt; $('dbout').textContent = bTxt; }
+      ['A', 'B'].forEach((L, i) => {
+        const f = match.f[i], hpTxt = Math.ceil(Math.max(0, f.hp)) + '/' + Math.round(f.maxHp);
+        if (hudLast['dhp' + L] !== hpTxt) { hudLast['dhp' + L] = hpTxt; $('dhp' + L).textContent = hpTxt; }
+        const cur = dr.idx[i], tot = dr.teams[i].length, key = cur + '/' + tot;
+        if (hudLast['dpip' + L] !== key) {
+          hudLast['dpip' + L] = key;
+          let h = '';
+          for (let q = 0; q < tot; q++) h += '<i class="dpip ' + (q < cur ? 'ko' : q === cur ? 'act' : '') + '">' + (q < cur ? '×' : q === cur ? '⚔' : (q + 1)) + '</i>';
+          $('dpips' + L).innerHTML = h;
+        }
+      });
+    }
   }
 
   function settle(b, rec) {
@@ -1044,6 +1099,8 @@
   // ---------- bet-card portraits ----------
   const cardPose = [null, null];
   function drawCards(time) {
+    if (mu && mu.draft) { drawDraftCanvases(time); return; }
+    if (mu && mu.fvf) return;
     [$('cardA'), $('cardB')].forEach((el, i) => {
       const c = el.querySelector('canvas'); if (!c) return;
       const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
@@ -1074,7 +1131,7 @@
   // The server only relays. Each player bets their OWN localStorage coins. The fight seed is rolled by the
   // server after everyone locks in, and every client runs the same deterministic sim against a shared clock.
   const MP_KEY = 'brawlbets.mp', PID_KEY = 'brawlbets.pid';
-  let mp = null, mpPendingBoot = null;
+  let mp = null, mpPendingBoot = null, mpStartDraft = false;
   const myPid = (() => { let p = localStorage.getItem(PID_KEY); if (!p || !/^[a-z0-9]{8,20}$/.test(p)) { p = ''; const a = new Uint32Array(3); crypto.getRandomValues(a); a.forEach((x) => { p += x.toString(36); }); p = p.slice(0, 16).padEnd(8, '0'); localStorage.setItem(PID_KEY, p); } return p; })();
   const srvNow = () => Date.now() + (mp ? mp.offset : 0);
   const shareLink = (code) => location.origin + location.pathname + '?room=' + code;
@@ -1082,7 +1139,8 @@
   function openLobby(code) {
     show('mpScreen'); $('mpNick').value = save.nick || ''; $('mpCode').value = code || ''; mpStatus(code ? 'Enter your nickname, then tap <b>Join room</b>.' : '');
   }
-  $('mpBtn').onclick = () => openLobby('');
+  $('mpBtn').onclick = () => { mpStartDraft = false; openLobby(''); };
+  $('draftBtn').onclick = () => { mpStartDraft = true; openLobby(''); };
   $('mpBack').onclick = () => { show('betScreen'); renderBet(); };
   const nickOk = () => { const n = $('mpNick').value.replace(/[^\w '\-.!]/g, '').trim().slice(0, 14); if (!n) { mpStatus('Pick a nickname first.', 'err'); return null; } save.nick = n; persist(); return n; };
   $('mpCreate').onclick = () => { const n = nickOk(); if (n) mpConnect({ create: true, nick: n }); };
@@ -1090,7 +1148,7 @@
   $('mpCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
   function mpConnect(opts) {
     if (mp && mp.ws) { mp.leaving = true; try { mp.ws.close(); } catch (e) { /* ignore */ } }
-    mp = { opts, ws: null, room: null, offset: 0, rtt: 1e9, tries: 0, leaving: false, code: opts.code || null, fightId: null, round: -1 };
+    mp = { opts, ws: null, room: null, offset: 0, rtt: 1e9, tries: 0, leaving: false, code: opts.code || null, fightId: null, round: -1, mode: mpStartDraft ? 'draft' : 'bet', draftExtreme: false }; mpStartDraft = false;
     open();
     function open() {
       if (!mp || mp.leaving) return;
@@ -1124,7 +1182,8 @@
   const isHost = () => mp && mp.room && mp.room.host === myPid;
   function hostPickMatchup(same) {
     let a, b, arena;
-    if (mp.fvfMode) { mp.ws.send(JSON.stringify({ t: 'matchup', fvf: true, arena: Math.floor(Math.random() * 2) })); return; }
+    if (mp.mode === 'draft') { mp.ws.send(JSON.stringify({ t: 'matchup', draft: true, extreme: !!mp.draftExtreme, arena: Math.floor(Math.random() * 2) })); return; }
+    if (mp.mode === 'fvf' || mp.fvfMode) { mp.ws.send(JSON.stringify({ t: 'matchup', fvf: true, arena: Math.floor(Math.random() * 2) })); return; }
     if (same && mu && !mu.fvf) { a = mu.a; b = mu.b; } else { const p = []; for (let i = 0; i < Sim.BOSS_IDX; i++) if (Sim.isFree(i)) p.push(i); a = p[Math.floor(Math.random() * p.length)]; do { b = p[Math.floor(Math.random() * p.length)]; } while (b === a); }
     const ap = [0, 1]; arena = ap[Math.floor(Math.random() * ap.length)];
     mp.ws.send(JSON.stringify({ t: 'matchup', a, b, arena }));
@@ -1145,8 +1204,14 @@
     if (room.matchup && room.round !== mp.round) {
       mp.round = room.round; $('resultModal').classList.remove('show');
       const mm = room.matchup;
-      document.body.classList.toggle('fvfmode', !!mm.fvf); if (isHost()) mp.fvfMode = !!mm.fvf;
-      if (mm.fvf) {
+      document.body.classList.toggle('fvfmode', !!mm.fvf);
+      document.body.classList.toggle('draftmode', !!mm.draft);
+      if (isHost()) { mp.fvfMode = !!mm.fvf; mp.mode = mm.draft ? 'draft' : mm.fvf ? 'fvf' : 'bet'; if (mm.draft) mp.draftExtreme = !!mm.extreme; }
+      if (mm.draft) {
+        mu = { draft: true, extreme: !!mm.extreme, arena: mm.arena, round: room.round, pick: -1 };
+        $('arenaLine').innerHTML = '⚔️ PvP Draft Tournament' + (mm.extreme ? ' ⚡ EXTREME' : '') + ' · ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
+        if (!match || match.phase === 'over' || resolved) { match = null; show('betScreen'); }
+      } else if (mm.fvf) {
         mu = { fvf: true, arena: mm.arena, round: room.round, pick: -1 };
         $('arenaLine').innerHTML = '🥊 Fighter vs Fighter · round ' + room.round + ' at the ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
         if (!match || match.phase === 'over' || resolved) { match = null; show('betScreen'); }
@@ -1158,6 +1223,11 @@
       computeOdds();
       }
     }
+    if (room.matchup && room.matchup.draft && mu && mu.draft) {
+      mu.extreme = !!room.matchup.extreme;
+      if (isHost()) mp.draftExtreme = mu.extreme;
+      $('arenaLine').innerHTML = '⚔️ PvP Draft Tournament' + (mu.extreme ? ' ⚡ EXTREME' : '') + ' · ' + Art.ARENAS[room.matchup.arena].name;
+    }
     if (room.phase === 'fighting' && room.fight && room.fight.id !== mp.fightId) startMpFight(room);
     if (room.fight && match && bet && bet.fightId === room.fight.id) mpFightSync = room.fight;
     renderBet(); renderRoom(); if ($('resultModal').classList.contains('show')) renderMpResult();
@@ -1165,6 +1235,11 @@
   function startMpFight(room) {
     const me = meP(), f = room.fight; mp.fightId = f.id;
     let b;
+    if (f.draft) {
+      const sides = f.draft.sides.map((sd) => D.reconstructSide(sd, !!f.draft.extreme));
+      startFight({ a: -1, b: -1, draft: { extreme: !!f.draft.extreme, sides }, arena: f.draft.arena, pick: -1, type: 'watch', stake: 0, odds: 0, seed: f.seed, mp: room.code, fightId: f.id, watch: true });
+      return;
+    }
     if (f.fvf) { startFight({ a: -1, b: -1, defs: f.fvf.map((x) => defFromSpec(x.spec, x.nick)), fvf: f.fvf.map((x) => ({ pid: x.pid, nick: x.nick })), arena: mu && mu.fvf ? mu.arena : room.matchup.arena, pick: -1, type: 'watch', stake: 0, odds: 0, seed: f.seed, mp: room.code, fightId: f.id, watch: true }); return; }
     if (me && me.bet && !me.bet.watch && me.bet.stake <= save.coins && save.coins > 0) {
       b = { a: mu.a, b: mu.b, arena: mu.arena, pick: me.bet.pick, type: 'win', stake: me.bet.stake, odds: me.bet.odds, seed: f.seed, coinsBefore: save.coins, simV: Sim.SIM_VERSION, t: Date.now(), mp: room.code, fightId: f.id };
@@ -1184,21 +1259,30 @@
   function renderRoom() {
     const on = !!(mp && mp.room);
     document.body.classList.toggle('inroom', on);
-    if (!on) { document.body.classList.remove('fvfmode'); return; }
+    if (!on) { document.body.classList.remove('fvfmode', 'draftmode', 'draftfight', 'draftextreme'); return; }
     const r = mp.room, me = meP();
     $('roomCode').textContent = r.code; $('roomLink').textContent = shareLink(r.code).replace(/^https?:\/\//, '');
     const nm = (i) => R[i === 0 ? mu.a : mu.b].name.split(' ')[0];
+    const draftStat = (p) => {
+      if (!r.draft || r.phase === 'draft_wait') return '⚔️ in lobby';
+      const pr = (r.draft.progress || []).find((x) => x.pid === p.pid);
+      if (!pr) return '👀 spectating';
+      if (r.phase === 'drafting') return pr.done ? '✅ squad ready' : (pr.step < 5 ? '⚔️ fighter ' + (pr.step + 1) + '/5' : '✨ relic ' + (pr.step - 4) + '/3');
+      return p.result ? '🏁 done' : '⚔️ fighting';
+    };
     $('roomPlayers').innerHTML = r.players.map((p) => '<div class="rp' + (p.pid === myPid ? ' me' : '') + '"><span>' + (p.connected ? '🟢' : '⚪') + ' <b>' + esc(p.nick) + '</b>' + (p.pid === r.host ? ' 👑' : '') + (p.pid === myPid ? ' (you)' : '') + '</span><span>' +
-      (!p.connected ? 'disconnected' : r.matchup && r.matchup.fvf ? (p.result ? '🏁 done' : p.bet ? (p.bet.watch ? '👀 watching' : '🥊 fighter ready') : r.phase === 'betting' ? '🤔 choosing…' : '') : p.result ? (p.result.won ? '✅ won ' + p.result.payout : (p.bet && p.bet.watch ? '👀 watched' : '❌ lost')) : p.bet ? (p.bet.watch ? '👀 watching' : '🔒 ' + p.bet.stake + ' on ' + (mu ? nm(p.bet.pick) : '?') + ' @ ' + Number(p.bet.odds).toFixed(2)) : r.phase === 'betting' ? '🤔 choosing…' : '') + '</span></div>').join('') +
+      (!p.connected ? 'disconnected' : r.matchup && r.matchup.draft ? draftStat(p) : r.matchup && r.matchup.fvf ? (p.result ? '🏁 done' : p.bet ? (p.bet.watch ? '👀 watching' : '🥊 fighter ready') : r.phase === 'betting' ? '🤔 choosing…' : '') : p.result ? (p.result.won ? '✅ won ' + p.result.payout : (p.bet && p.bet.watch ? '👀 watched' : '❌ lost')) : p.bet ? (p.bet.watch ? '👀 watching' : '🔒 ' + p.bet.stake + ' on ' + (mu ? nm(p.bet.pick) : '?') + ' @ ' + Number(p.bet.odds).toFixed(2)) : r.phase === 'betting' ? '🤔 choosing…' : '') + '</span></div>').join('') +
       (r.players.length < 2 ? '<div class="rp wait">Waiting for a friend… share the code or link!</div>' : '');
     const locked = me && me.bet;
     $('fightBtn').textContent = locked ? (r.phase === 'betting' ? '🔒 LOCKED · waiting…' : 'FIGHT ON!') : 'LOCK BET';
     $('watchBtn').style.display = r.phase === 'betting' ? '' : 'none';
     $('watchBtn').textContent = locked ? '↩ Change my bet' : '👀 Just watch';
     if (locked) $('fightBtn').disabled = true;
-    const fv = !!(r.matchup && r.matchup.fvf);
-    $('rbMode').innerHTML = isHost() ? '<button class="smallbtn' + (fv ? '' : ' on') + '" data-mode="bet">💰 Bet round</button><button class="smallbtn' + (fv ? ' on' : '') + '" data-mode="fvf">🥊 Fighter vs Fighter</button>' : '<div class="cnote">' + (fv ? '🥊 Fighter vs Fighter round. Bring your fighter!' : '💰 Betting round') + '</div>';
-    $('rbMode').querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { if (r.phase === 'fighting') return; mp.fvfMode = b.dataset.mode === 'fvf'; hostPickMatchup(false); }; });
+    const fv = !!(r.matchup && r.matchup.fvf), dr = !!(r.matchup && r.matchup.draft);
+    $('rbMode').innerHTML = isHost()
+      ? '<button class="smallbtn' + (!fv && !dr ? ' on' : '') + '" data-mode="bet">💰 Bet</button><button class="smallbtn' + (fv ? ' on' : '') + '" data-mode="fvf">🥊 FvF</button><button class="smallbtn' + (dr ? ' on' : '') + '" data-mode="draft">⚔️ Draft</button>'
+      : '<div class="cnote">' + (dr ? ('⚔️ PvP Draft Tournament' + (r.matchup.extreme ? ' ⚡ EXTREME' : '')) : fv ? '🥊 Fighter vs Fighter round. Bring your fighter!' : '💰 Betting round') + '</div>';
+    $('rbMode').querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { if (r.phase === 'fighting') return; mp.mode = b.dataset.mode; mp.fvfMode = mp.mode === 'fvf'; hostPickMatchup(false); }; });
     renderChat();
   }
   $('roomShare').onclick = async () => { const link = shareLink(mp.room.code); try { if (navigator.share) await navigator.share({ title: 'Brawl Bets room ' + mp.room.code, text: 'Join my Brawl Bets room! Code ' + mp.room.code, url: link }); else { await navigator.clipboard.writeText(link); $('roomShare').textContent = '✅ Copied!'; setTimeout(() => { $('roomShare').textContent = '🔗 Share link'; }, 1500); } } catch (e) { /* cancelled */ } };
@@ -1221,10 +1305,21 @@
       const mi = b.fvf.findIndex((x) => x.pid === myPid);
       if (mi >= 0 && save.lastFvf !== b.fightId) { const o = b.fvf[1 - mi].nick, rr = save.fvfRec[o] || (save.fvfRec[o] = { w: 0, l: 0 }); if (rec.w === mi) rr.w++; else rr.l++; save.lastFvf = b.fightId; persist(); }
     }
-    $('resTitle').textContent = match.f[rec.w].def.name + ' wins!';
-    $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time')).join('<br>');
     const mEl = $('resMoney');
-    if (b.fvf) { const mi = b.fvf.findIndex((x) => x.pid === myPid); mEl.textContent = '🏆 Bragging rights to ' + b.fvf[rec.w].nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : ''); mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose'); }
+    if (b.draft) {
+      const ws = b.draft.sides[rec.w], rem = D.TEAM_SIZE - match.draft.idx[rec.w];
+      const mi = b.draft.sides.findIndex((x) => x.pid === myPid);
+      $('resTitle').textContent = ws.nick + ' wins the Draft' + (b.draft.extreme ? ' ⚡' : '!');
+      $('resRounds').innerHTML = '<div style="margin-bottom:6px"><b>' + rem + ' of ' + D.TEAM_SIZE + ' fighters standing</b></div>' +
+        match.draft.boutLog.map((bl) => 'Bout ' + bl.bout + ': <b>' + esc(bl.winnerName) + '</b> (' + bl.winnerHp + '/' + bl.winnerMaxHp + ' HP) def. ' + esc(bl.loserName)).join('<br>');
+      mEl.textContent = '🏆 Bragging rights to ' + ws.nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : '');
+      mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose');
+    } else {
+      $('resTitle').textContent = match.f[rec.w].def.name + ' wins!';
+      $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time')).join('<br>');
+    }
+    if (b.draft) { /* handled above; wallet untouched */ }
+    else if (b.fvf) { const mi = b.fvf.findIndex((x) => x.pid === myPid); mEl.textContent = '🏆 Bragging rights to ' + b.fvf[rec.w].nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : ''); mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose'); }
     else if (b.watch) { mEl.textContent = 'You watched this one'; mEl.className = 'res-money'; }
     else if (res.won) { mEl.textContent = '+' + res.payout + ' coins!'; mEl.className = 'res-money win'; } else { mEl.textContent = 'Unlucky! −' + b.stake + ' coins'; mEl.className = 'res-money lose'; }
     $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
@@ -1236,6 +1331,7 @@
     $('mpResults').style.display = on ? '' : 'none'; $('rematchBtn').style.display = on && isHost() ? '' : 'none';
     if (!on) { $('nextBtn').disabled = false; return; }
     const r = mp.room;
+    if (bet.draft) { $('rematchBtn').style.display = 'none'; $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = isHost() ? 'New Draft' : 'Waiting for host…'; $('nextBtn').disabled = !isHost(); return; }
     if (bet.fvf) { $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = isHost() ? 'Next round' : 'Waiting for host…'; $('nextBtn').disabled = !isHost(); return; }
     $('mpResults').innerHTML = r.players.map((p) => '<div class="rp"><b>' + esc(p.nick) + (p.pid === myPid ? ' (you)' : '') + '</b><span>' + (p.result ? (p.bet && p.bet.watch ? '👀 watched' : p.result.won ? '✅ +' + p.result.payout + ' coins' : '❌ lost ' + (p.bet ? p.bet.stake : '')) : p.connected ? '⏳ watching the end…' : '⚪ away') + '</span></div>').join('');
     $('nextBtn').textContent = isHost() ? 'Next fight' : 'Waiting for host…'; $('nextBtn').disabled = !isHost();
@@ -1316,6 +1412,134 @@
     const mine = Object.keys(save.fvfRec);
     if (mine.length) h += '<div class="fvfrec"><b>Your record by opponent</b>' + mine.slice(-8).map((n) => '<div><span>vs ' + esc(n) + '</span><b>' + save.fvfRec[n].w + 'W ' + save.fvfRec[n].l + 'L</b></div>').join('') + '</div>';
     return h;
+  }
+
+  // ---------- v0.9.0 PvP Draft Tournament UI ----------
+  let draftCacheKey = '', draftOfferDefs = [];
+  function renderDraft() {
+    const el = $('draftPanel'); if (!el) return;
+    if (!mp || !mp.room || !mp.room.draft) { el.innerHTML = ''; draftOfferDefs = []; return; }
+    const r = mp.room, dr = r.draft, ext = !!dr.extreme;
+    const key = r.round + '|' + r.phase + '|' + (ext ? 1 : 0) + '|' + (r.players.filter((p) => p.connected).length) + '|' +
+      JSON.stringify(dr.progress || []) + '|' + (dr.you ? dr.you.step : 'spec') + '|' + (isHost() ? 1 : 0);
+    if (key === draftCacheKey && el.innerHTML) return;
+    draftCacheKey = key;
+    draftOfferDefs = [];
+
+    if (r.phase === 'draft_wait') {
+      const on = r.players.filter((p) => p.connected);
+      const canStart = isHost() && on.length >= 2;
+      el.innerHTML =
+        '<div class="dhead"><h3>⚔️ PvP Draft Tournament' + (ext ? '<span class="dextpill">⚡ EXTREME</span>' : '') + '</h3>' +
+        '<div class="dsub">No coin stakes · bragging rights only · wallet untouched</div></div>' +
+        '<button type="button" class="dextcard' + (ext ? ' on' : '') + '" id="draftExtremeToggle"' + (isHost() ? '' : ' disabled') + '>' +
+          '<div><b>⚡ Extreme Mode</b><small>' + (ext ? 'ON: insane 55–99 max stats + overdrive visuals!' : 'OFF: normal stats. Tap to crank fighters way past normal caps.') + '</small></div>' +
+          '<span class="dextsw">' + (ext ? 'ON' : 'OFF') + '</span>' +
+        '</button>' +
+        '<div class="drules">' +
+          '<div>🃏 <b>Hidden simultaneous draft:</b> pick 1 of 3 fighters × 5, then 1 of 3 team relics × 3.</div>' +
+          '<div>⚔️ <b>Winner stays on:</b> winner keeps exact current HP (no heal) into the next bout.</div>' +
+          '<div>🎲 <b>100% seeded & fair:</b> both teams reveal when the fight starts, fresh server seed.</div>' +
+        '</div>' +
+        (isHost()
+          ? '<button id="draftStartBtn" class="bigbtn"' + (canStart ? '' : ' disabled') + '>' + (canStart ? (ext ? '⚡ START EXTREME DRAFT!' : '⚔️ START DRAFT!') : 'Waiting for 2nd player… (' + on.length + '/2)') + '</button>'
+          : '<div class="dwait"><b>Waiting for host to start the draft…</b><small>' + (ext ? '⚡ Extreme Mode is ON!' : 'Normal Mode') + '</small></div>') +
+        fvfRecordHtml();
+      const tog = $('draftExtremeToggle');
+      if (tog && isHost()) tog.onclick = () => mpSend({ t: 'draft_opts', extreme: !ext });
+      const sb = $('draftStartBtn');
+      if (sb) sb.onclick = () => mpSend({ t: 'draft_start' });
+      return;
+    }
+
+    if (r.phase === 'drafting') {
+      const you = dr.you, opp = (dr.progress || []).find((x) => x.pid !== myPid);
+      const oppOff = opp && !opp.connected;
+      const oppTxt = !opp ? 'Waiting…' : oppOff ? ('⚠️ ' + esc(opp.nick) + ' disconnected — waiting for reconnect…') : opp.done ? ('✅ ' + esc(opp.nick) + ' is ready!') : (opp.step < 5 ? ('🤫 ' + esc(opp.nick) + ': picking fighter ' + (opp.step + 1) + '/5…') : ('🤫 ' + esc(opp.nick) + ': picking relic ' + (opp.step - 4) + '/3…'));
+      const oppBar = '<div class="doppbar' + (oppOff ? ' warn' : '') + '"><span>' + oppTxt + '</span>' + (isHost() && oppOff ? '<button id="draftCancelBtn" class="smallbtn">Cancel</button>' : '') + '</div>';
+
+      if (!you) {
+        el.innerHTML = '<div class="dhead"><h3>⚔️ Draft in progress' + (ext ? '<span class="dextpill">⚡ EXTREME</span>' : '') + '</h3></div>' +
+          '<div class="dwait"><b>👀 Spectating</b><small>The first 2 players are drafting their squads. You\'ll watch the tournament live!</small></div>' + oppBar;
+        return;
+      }
+
+      const myFighters = [], myRelics = [];
+      for (let i = 0; i < you.fighterChoices.length; i++) {
+        const of = D.genFighterOffer(you.offerSeeds[i], ext);
+        myFighters.push(of[you.fighterChoices[i]] || of[0]);
+      }
+      for (let i = 0; i < you.relicChoices.length; i++) {
+        const of = D.genRelicOffer(you.offerSeeds[D.TEAM_SIZE + i], myRelics);
+        const rel = of[you.relicChoices[i]] || of[0];
+        if (rel) myRelics.push(rel.id);
+      }
+
+      const tray = '<div class="dtray"><div class="dtray-t"><span>Your Squad (' + myFighters.length + '/5)</span><span>Relics (' + myRelics.length + '/3)</span></div><div class="dtray-list">' +
+        (myFighters.length ? myFighters.map((f, i) => '<span class="dchip">' + (i + 1) + '. ' + esc(f.name) + '</span>').join('') : '<span class="dchip" style="opacity:.6">No fighters yet</span>') +
+        myRelics.map((id) => '<span class="dchip rel">' + D.RELIC_MAP[id].icon + ' ' + esc(D.RELIC_MAP[id].name) + '</span>').join('') +
+        '</div></div>';
+
+      if (you.step >= D.TOTAL_STEPS) {
+        el.innerHTML = '<div class="dhead"><h3>✅ Squad Locked!' + (ext ? '<span class="dextpill">⚡ EXTREME</span>' : '') + '</h3></div>' + oppBar +
+          '<div class="dwait"><b>Waiting for ' + esc(opp ? opp.nick : 'opponent') + '…</b><small>Both teams reveal the instant they finish!</small></div>' + tray;
+        const cb = $('draftCancelBtn'); if (cb) cb.onclick = () => mpSend({ t: 'draft_cancel' });
+        return;
+      }
+
+      if (you.step < D.TEAM_SIZE) {
+        const offers = D.genFighterOffer(you.offerSeeds[you.step], ext);
+        draftOfferDefs = offers.map((sp) => D.buildDraftDef(sp, [], ''));
+        el.innerHTML =
+          '<div class="dhead"><h3>Pick Fighter ' + (you.step + 1) + ' of ' + D.TEAM_SIZE + (ext ? '<span class="dextpill">⚡ EXTREME</span>' : '') + '</h3>' +
+          '<div class="dsub">Hidden from opponent · tap a fighter to draft</div></div>' + oppBar +
+          '<div class="doffers">' + offers.map((sp, i) => {
+            const W = C.WEAPON[sp.weapon], rc = W ? C.RARITY[W.r][1] : '#9aa3b5';
+            const st = draftOfferDefs[i].stats;
+            return '<button type="button" class="dcard' + (ext ? ' ext' : '') + '" data-dpick="' + i + '">' +
+              '<canvas class="dcv" data-dcv="' + i + '" width="148" height="168"></canvas>' +
+              '<div class="dinfo"><div class="dname">' + esc(sp.name) + '</div>' +
+              '<div class="dmeta"><span>' + esc(sp.styleName) + '</span>' + (W ? '<span class="dwpn" style="color:' + rc + '">' + esc(W.name) + '</span>' : '') + '</div>' +
+              '<div class="dstats"><span class="dst">POW ' + st.power + '</span><span class="dst">SPD ' + st.speed + '</span><span class="dst">DEF ' + st.defence + '</span><span class="dst">HP ' + st.hp + '</span><span class="dst">SPC ' + st.special + '</span></div>' +
+              '</div></button>';
+          }).join('') + '</div>' + tray;
+        el.querySelectorAll('[data-dpick]').forEach((b) => { b.onclick = () => mpSend({ t: 'draft_pick', step: you.step, choice: +b.dataset.dpick }); });
+        const cb = $('draftCancelBtn'); if (cb) cb.onclick = () => mpSend({ t: 'draft_cancel' });
+        drawDraftCanvases(performance.now() / 1000);
+        return;
+      }
+
+      const rStep = you.step - D.TEAM_SIZE;
+      const roffers = D.genRelicOffer(you.offerSeeds[you.step], myRelics);
+      el.innerHTML =
+        '<div class="dhead"><h3>Pick Team Relic ' + (rStep + 1) + ' of ' + D.RELIC_COUNT + (ext ? '<span class="dextpill">⚡ EXTREME</span>' : '') + '</h3>' +
+        '<div class="dsub">Buffs your whole 5-fighter squad!</div></div>' + oppBar +
+        '<div class="doffers">' + roffers.map((rel, i) =>
+          '<button type="button" class="rcard" data-rpick="' + i + '">' +
+            '<div class="rico" style="color:' + rel.col + '">' + rel.icon + '</div>' +
+            '<div class="rinfo"><b style="color:' + rel.col + '">' + esc(rel.name) + '</b><small>' + esc(rel.desc) + '</small></div>' +
+          '</button>'
+        ).join('') + '</div>' + tray;
+      el.querySelectorAll('[data-rpick]').forEach((b) => { b.onclick = () => mpSend({ t: 'draft_pick', step: you.step, choice: +b.dataset.rpick }); });
+      const cb = $('draftCancelBtn'); if (cb) cb.onclick = () => mpSend({ t: 'draft_cancel' });
+      return;
+    }
+
+    el.innerHTML = '<div class="dwait"><b>⚔️ Draft Tournament in progress</b><small>Fight is live!</small></div>';
+  }
+
+  function drawDraftCanvases(time) {
+    if (!draftOfferDefs.length) return;
+    document.querySelectorAll('#draftPanel canvas[data-dcv]').forEach((c) => {
+      const idx = +c.dataset.dcv, d = draftOfferDefs[idx]; if (!d) return;
+      const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      const fake = { def: d, state: 'idle', side: idx, phase: '', t: 0, hp: 100, maxHp: 100, meter: 0, walked: 0, face: 1 };
+      const pose = Art.targetPose(fake, time + idx * 0.7, 0, null);
+      const sc = 0.62 / (d.look.height || 1);
+      Art.drawFighter(g, d, pose, c.width / 2, c.height - 14, sc, 1, { time: time + idx * 0.7, shadowY: c.height - 14 });
+    });
   }
   function renderFvf() {
     const el = $('fvfPanel'); if (!mp || !mp.room) return;

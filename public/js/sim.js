@@ -196,12 +196,12 @@
   const BASE_COUNT = 8, BOSS_IDX = ROSTER.length - 1, FREE_FROM = 16; // v0.7 fighters (16..BOSS_IDX-1) are free for everyone
   const isFree = (i) => i < BASE_COUNT || (i >= FREE_FROM && i < BOSS_IDX);
 
-  const maxHpOf = (d) => K.hpBase + d.stats.hp * K.hpPer;
+  const maxHpOf = (d) => d.extreme ? Math.round(120 + d.stats.hp * 8) : K.hpBase + d.stats.hp * K.hpPer;
   // Every stat effect lives here so the in-game Stats Info screen can quote the real numbers.
   const K = { powBase: 0.55, powPer: 0.09, defBase: 1.3, defPer: 0.06, hpBase: 70, hpPer: 8, spBase: 0.7, spPer: 0.06, meterBase: 0.6, meterPer: 0.08,
     walkBase: 1.6, walkPer: 0.22, frameBase: 1.25, framePer: 0.05, blockBase: 0.1, blockPer: 0.055, pBlockBase: 0.06, pBlockPer: 0.045, jumpBase: 0.08, jumpPer: 0.035,
     dodgeBase: 0.025, dodgePer: 0.0045, critBase: 0.03, critPer: 0.004, critMul: 1.5, critMulPer: 0.04, agiFrom: 5, agiTo: 10, mana: 0.13, blockTaken: 0.15 };
-  const frameScale = (d) => K.frameBase - d.stats.speed * K.framePer;
+  const frameScale = (d) => d.extreme ? Math.max(0.48, 0.72 - (d.stats.speed - 50) * 0.0045) : K.frameBase - d.stats.speed * K.framePer;
   const hasProj = (d) => d.light.range > 1000 || d.heavy.range > 1000 || (d.extra || []).some((x) => x.range > 1000);
   const isRanged = (d) => (d.behave === 'keepaway' && hasProj(d)) || ((d.style === 'ranged' || d.style === 'magic') && d.behave !== 'aggressive');
 
@@ -237,11 +237,14 @@
 
   function newFighter(spec, side) {
     const def = typeof spec === 'number' ? ROSTER[spec] : spec, idx = typeof spec === 'number' ? spec : (def.idx === undefined ? -1 : def.idx);
-    const pk = def.perks || {}, hpMul = (pk.glassCannon ? 0.7 : 1) * (pk.colossus ? 1.3 : 1);
-    return { revUsed: false, idx, def, pk, side, cd: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
-      hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: 0, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
+    const pk = def.perks || {}, rf = def.relicFx || null;
+    const hpMul = (pk.glassCannon ? 0.7 : 1) * (pk.colossus ? 1.3 : 1) * (rf && rf.hpMul ? rf.hpMul : 1);
+    const baseWalk = def.extreme ? Math.min(5.8, 3.4 + Math.max(0, def.stats.speed - 50) * 0.045) : (K.walkBase + def.stats.speed * K.walkPer);
+    const startM = Math.max(pk.battleFocus ? 40 : 0, rf && rf.startMeter ? rf.startMeter : 0);
+    return { revUsed: false, idx, def, pk, rf, side, cd: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], swUsed: false, x: side === 0 ? 300 : 500, y: 0, vx: 0, face: side === 0 ? 1 : -1,
+      hp: maxHpOf(def) * hpMul, maxHp: maxHpOf(def) * hpMul, meter: startM, state: 'idle', phase: '', t: 0, pd: [0, 0, 0], move: null, kind: '',
       hitDone: false, think: 20, walkDir: 1, blockT: 0, invuln: 0, alpha: 1, wins: 0, atkId: 0, seenAtk: -1, seenProj: -1, walked: 0,
-      walkSpd: (K.walkBase + def.stats.speed * K.walkPer) * (pk.fleet ? 1.25 : 1) * (def.wp && def.wp.spd ? 1 + def.wp.spd : 1) * (def.uf ? def.uf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0, combo: 0, lowUsed: false, chainQ: null, burnT: 0, burnD: 0, slowT: 0, brkT: 0, shieldT: 0, sigUses: [0, 0, 0] };
+      walkSpd: baseWalk * (pk.fleet ? 1.25 : 1) * (def.wp && def.wp.spd ? 1 + def.wp.spd : 1) * (def.uf ? def.uf.walkMul : 1) * (rf && rf.walkMul ? rf.walkMul : 1), brain: null, dmgDealt: 0, jvx: 0, jumpT: 0, strikeX: 0, roundDmgTaken: 0, combo: 0, lowUsed: false, chainQ: null, burnT: 0, burnD: 0, slowT: 0, brkT: 0, shieldT: 0, sigUses: [0, 0, 0] };
   }
 
   function createMatch(i, j, seed, opts) {
@@ -252,6 +255,17 @@
     for (const f of m.f) if (f.pk.battleFocus) f.meter = 40;
     m.phaseT = m.headless ? 0 : INTRO_T;
     emit(m, { type: 'round', round: 1 });
+    return m;
+  }
+
+  function createDraftMatch(teamA, teamB, seed, opts) {
+    opts = opts || {};
+    const m = { ids: [-1, -1], seed: seed >>> 0, rng: makeRng(seed), headless: !!opts.headless, events: [],
+      f: [newFighter(teamA[0], 0), newFighter(teamB[0], 1)], projectiles: [], projId: 0, round: 1, clock: 0, phase: 'intro', phaseT: 0,
+      tick: 0, atkCounter: 0, winner: -1, roundLog: [], farTicks: 0, fightTicks: 0,
+      draft: { teams: [teamA, teamB], idx: [0, 0], extreme: !!opts.extreme, bout: 1, boutLog: [] } };
+    m.phaseT = m.headless ? 0 : INTRO_T;
+    emit(m, { type: 'bout', bout: 1, names: [teamA[0].name, teamB[0].name] });
     return m;
   }
 
@@ -289,7 +303,7 @@
     if (kind === 'extra') { f.cd[xi] = mv.type ? 420 : 150; if (mv.selfDestruct) f.sdUsed = true; emit(m, { type: 'special', who: f.side, name: mv.name }); }
     const fs = frameScale(f.def);
     f.state = 'attack'; f.kind = kind; f.move = mv; f.phase = 'startup'; f.t = 0; f.hitDone = false;
-    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.def.uf ? f.def.uf.recMul : 1) * (f.pk.quickRecovery ? 0.75 : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1) * (f.slowT > 0 ? 1.2 : 1)))];
+    f.pd = [Math.max(3, Math.round(mv.startup * fs)), mv.active, Math.max(6, Math.round(mv.recovery * fs * (f.def.uf ? f.def.uf.recMul : 1) * (f.pk.quickRecovery ? 0.75 : 1) * (f.rf && f.rf.recMul ? f.rf.recMul : 1) * (f.pk.adrenaline && f.hp < f.maxHp * 0.5 ? 0.8 : 1) * (f.slowT > 0 ? 1.2 : 1)))];
     f.atkId = ++m.atkCounter;
     if (mv.chairThrow) { f.noChair = true; f.chairT = 300; }
     if (kind === 'special') { f.meter = 0; emit(m, { type: 'special', who: f.side, name: mv.name }); }
@@ -327,7 +341,8 @@
     if (b) ranged = b.rush ? false : b.far > 0.62 && hasProj(f.def) ? true : b.far < 0.38 ? false : ranged;
     if (threatens(o, f, d) && o.atkId !== f.seenAtk) {
       f.seenAtk = o.atkId;
-      if (r() < K.blockBase + st.defence * K.blockPer + (f.pk.sixthSense ? 0.2 : 0) + (f.def.behave === 'defensive' ? 0.12 : 0) + (b ? b.guard : 0)) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
+      const blkP = K.blockBase + st.defence * K.blockPer + (f.pk.sixthSense ? 0.2 : 0) + (f.def.behave === 'defensive' ? 0.12 : 0) + (b ? b.guard : 0);
+      if (r() < (f.def.extreme ? Math.min(0.52, blkP) : blkP)) { f.state = 'block'; f.blockT = 14 + Math.floor(r() * 12); return; }
     }
     // incoming projectile: block it, jump it, or eat it
     for (const p of m.projectiles) {
@@ -335,7 +350,7 @@
       const gap = (f.x - p.x) * p.dir;
       if (gap > 0 && gap < 170) {
         f.seenProj = p.id;
-        const x = r(), pb = K.pBlockBase + st.defence * K.pBlockPer + (f.pk.sixthSense ? 0.15 : 0), pj = K.jumpBase + st.speed * K.jumpPer + (f.pk.doubleJump ? 0.25 : 0);
+        const x = r(), pb0 = K.pBlockBase + st.defence * K.pBlockPer + (f.pk.sixthSense ? 0.15 : 0), pj0 = K.jumpBase + st.speed * K.jumpPer + (f.pk.doubleJump ? 0.25 : 0), pb = f.def.extreme ? Math.min(0.42, pb0) : pb0, pj = f.def.extreme ? Math.min(0.38, pj0) : pj0;
         if (x < pb) { f.state = 'block'; f.blockT = 16 + Math.floor(r() * 10); return; }
         if (x < pb + pj && f.state !== 'block') { startJump(f, ranged ? 0 : 2.6); return; }
         break;
@@ -457,9 +472,9 @@
     if (f.phase === 'recovery') { f.y = 0; if (f.t >= f.pd[2]) { if (mv.selfDestruct) { f.state = 'down'; f.t = 70; f.phase = ''; f.singed = true; emit(m, { type: 'smoke', x: f.x }); } else { f.state = 'idle'; f.phase = ''; f.think = 3; } } }
   }
 
-  const powerMul = (f) => K.powBase + f.def.stats.power * K.powPer;
-  const defMul = (o) => K.defBase - o.def.stats.defence * K.defPer;
-  const specialMul = (f) => K.spBase + f.def.stats.special * K.spPer;
+  const powerMul = (f) => f.def.extreme ? (1.55 + f.def.stats.power * 0.04) : (K.powBase + f.def.stats.power * K.powPer);
+  const defMul = (o) => o.def.extreme ? Math.max(0.45, 0.92 - Math.max(0, o.def.stats.defence - 50) * 0.008) : (K.defBase - o.def.stats.defence * K.defPer);
+  const specialMul = (f) => f.def.extreme ? (1.1 + f.def.stats.special * 0.014) : (K.spBase + f.def.stats.special * K.spPer);
   const untouchable = (o) => o.state === 'ko' || o.state === 'down' || o.state === 'thrown' || o.invuln > 0;
 
   function collectHits(m, f, o, hits) {
@@ -492,12 +507,12 @@
     const blocked = (o.state === 'block' || o.state === 'blockstun') && !mv.unblockable;
     // v0.5: rare lucky dodges and critical hits; agile (high-speed) fighters get slightly bigger swings
     const agi = (x) => Math.max(0, Math.min(K.agiTo, x.def.stats.speed) - K.agiFrom);
-    if (!blocked && !mv.strike && !mv.unblockable && m.rng() < K.dodgeBase + agi(o) * K.dodgePer) {
+    if (!blocked && !mv.strike && !mv.unblockable && m.rng() < K.dodgeBase + agi(o) * K.dodgePer + (o.rf && o.rf.dodgeAdd ? o.rf.dodgeAdd : 0)) {
       o.invuln = Math.max(o.invuln, 8);
       emit(m, { type: 'dodge', x: o.x, who: o.side });
       return;
     }
-    let isCrit = !blocked && m.rng() < K.critBase + agi(f) * K.critPer;
+    let isCrit = !blocked && m.rng() < K.critBase + agi(f) * K.critPer + (f.rf && f.rf.critAdd ? f.rf.critAdd : 0);
     const wp = f.def.wp || null;
     let dmg = mv.dmg * powerMul(f) * defMul(o) * (h.special ? specialMul(f) : 1) * (0.9 + m.rng() * 0.2);
     const fp = f.pk, op = o.pk;
@@ -515,6 +530,13 @@
     if (fp.chain && !blocked && m.rng() < 0.25) dmg += 4 * powerMul(f);
     if (o.brkT > 0) dmg *= 1.2;
     if (o.shieldT > 0) dmg *= 0.6;
+    if (f.rf) {
+      if (f.rf.dmgMul && f.rf.dmgMul !== 1) dmg *= f.rf.dmgMul;
+      if (f.rf.bigMul && f.rf.bigMul !== 1 && (h.heavyNormal || h.special)) dmg *= f.rf.bigMul;
+      if (f.rf.rageDmg && f.hp < f.maxHp * 0.4) dmg *= (1 + f.rf.rageDmg);
+      if (f.rf.chainChance && !blocked && m.rng() < f.rf.chainChance) dmg += 4 * powerMul(f);
+    }
+    if (o.rf && o.rf.takeMul && o.rf.takeMul !== 1) dmg *= o.rf.takeMul;
     const dir = mv.radial || mv.strike ? (o.x >= (mv.strike ? f.strikeX : f.x) ? 1 : -1) : h.proj ? h.dir : f.face;
     if (blocked) {
       if (op.counter && !h.proj && !mv.strike) { f.hp -= dmg * 0.25; o.dmgDealt += dmg * 0.25; }
@@ -523,18 +545,21 @@
     } else {
       o.hp -= dmg; o.state = 'hit'; o.t = Math.round(mv.stun * (op.ironWill ? 0.7 : 1) * (wp && wp.stn ? 1 + wp.stn : 1)); o.vx = op.colossus ? 0 : dir * mv.knock * 0.35 * (fp.knockback ? 1.6 : 1); o.alpha = 1;
       o.phase = ''; o.move = null;
-      f.meter = Math.min(100, f.meter + dmg * 1.2 * (K.meterBase + f.def.stats.special * K.meterPer));
+      const mRate = f.def.extreme ? (1.3 + Math.max(0, f.def.stats.special - 50) * 0.018) : (K.meterBase + f.def.stats.special * K.meterPer);
+      f.meter = Math.min(100, f.meter + dmg * (f.def.extreme ? 0.35 : 1.2) * mRate * (f.rf && f.rf.meterMul ? f.rf.meterMul : 1));
       if (mv.sigHeal) f.hp = Math.min(f.maxHp, f.hp + dmg * mv.sigHeal);
-      o.meter = Math.min(100, o.meter + dmg * 0.8);
+      o.meter = Math.min(100, o.meter + dmg * (o.def.extreme ? 0.25 : 0.8) * (o.rf && o.rf.meterMul ? o.rf.meterMul : 1));
       if (mv.type === 'dash' && f.state === 'attack') { f.phase = 'recovery'; f.t = 0; }
       if (mv.type === 'drain') f.hp = Math.min(f.maxHp, f.hp + dmg * 0.4);
       if (fp.lifesteal) f.hp = Math.min(f.maxHp, f.hp + dmg * 0.15);
+      if (f.rf && f.rf.lifesteal) f.hp = Math.min(f.maxHp, f.hp + dmg * f.rf.lifesteal);
       if (wp && wp.ls) f.hp = Math.min(f.maxHp, f.hp + dmg * wp.ls);
       f.combo++; o.combo = 0;
       const rd = mv.rd; if (rd) { if (rd.burn) { o.burnT = 180; o.burnD = dmg * rd.burn / 180; o.burnBy = f.side; } if (rd.slow) o.slowT = 150; if (rd.brk) o.brkT = 240; }
       if (mv.chainMv && !f.chainQ && f.chainAtk !== f.atkId) { f.chainAtk = f.atkId; f.chainQ = mv.chainMv; }
       if (fp.manaBurn) o.meter = Math.max(0, o.meter - 15);
       if (op.thorns && !h.proj && !mv.strike) { f.hp -= dmg * 0.2; o.dmgDealt += dmg * 0.2; }
+      if (o.rf && o.rf.thorns && !h.proj && !mv.strike) { f.hp -= dmg * o.rf.thorns; o.dmgDealt += dmg * o.rf.thorns; }
     }
     o.roundDmgTaken += dmg;
     f.dmgDealt += dmg;
@@ -600,8 +625,9 @@
       const o = m.f[1 - f.side];
       const busy = f.state === 'thrown' || f.state === 'down' || f.state === 'ko' || f.state === 'jump' || (f.state === 'attack' && f.phase !== 'recovery');
       if (!busy && Math.abs(o.x - f.x) > 2) f.face = o.x > f.x ? 1 : -1;
-      if (f.def.magic && f.meter < 100) f.meter = Math.min(100, f.meter + K.mana);
+      if (f.def.magic && f.meter < 100) f.meter = Math.min(100, f.meter + K.mana * (f.rf && f.rf.meterMul ? f.rf.meterMul : 1));
       if (f.pk.phoenix && f.hp > 0 && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.02 / 60);
+      if (f.rf && f.rf.regen && f.hp > 0 && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * f.rf.regen / 60);
       if (f.pk.fastMana && f.meter < 100) f.meter = Math.min(100, f.meter + 0.12);
     }
     if (m.clock & 1) { ai(m, b, a); ai(m, a, b); } else { ai(m, a, b); ai(m, b, a); }
@@ -654,7 +680,26 @@
       const last = m.roundLog[m.roundLog.length - 1];
       if (m.f[last.winner].state === 'idle') m.f[last.winner].state = 'win';
       if (--m.phaseT <= 0) {
-        if (m.f[0].wins >= 2 || m.f[1].wins >= 2 || m.round >= MAX_ROUNDS) {
+        if (m.draft) {
+          const w = last.winner, l = 1 - w, wf = m.f[w], lf = m.f[l];
+          const keepHp = Math.max(1, wf.hp);
+          m.draft.boutLog.push({ bout: m.draft.bout, winnerSide: w, winnerName: wf.def.name, loserName: lf.def.name, how: last.how, winnerHp: Math.round(keepHp), winnerMaxHp: Math.round(wf.maxHp) });
+          m.draft.idx[l]++;
+          if (m.draft.idx[l] >= m.draft.teams[l].length) {
+            m.winner = w; m.phase = 'over'; emit(m, { type: 'over', winner: w });
+          } else {
+            m.draft.bout++; m.round++;
+            const keepMeter = wf.meter;
+            Object.assign(wf, { x: w === 0 ? 300 : 500, y: 0, vx: 0, face: w === 0 ? 1 : -1, hp: keepHp, meter: keepMeter,
+              state: 'idle', phase: '', t: 0, move: null, kind: '', hitDone: false, think: 20, blockT: 0, invuln: 0, alpha: 1,
+              seenAtk: -1, seenProj: -1, roundDmgTaken: 0, cd: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], combo: 0, chainQ: null,
+              burnT: 0, slowT: 0, brkT: 0, shieldT: 0, noChair: false, chairT: 0, singed: false });
+            m.f[l] = newFighter(m.draft.teams[l][m.draft.idx[l]], l);
+            m.projectiles.length = 0; m.clock = 0;
+            m.phase = 'intro'; m.phaseT = m.headless ? 0 : 95;
+            emit(m, { type: 'bout', bout: m.draft.bout, winnerSide: w, stayHp: Math.round(keepHp), nextSide: l, nextName: m.f[l].def.name, names: [m.f[0].def.name, m.f[1].def.name] });
+          }
+        } else if (m.f[0].wins >= 2 || m.f[1].wins >= 2 || m.round >= MAX_ROUNDS) {
           m.winner = m.f[0].wins > m.f[1].wins ? 0 : 1; m.phase = 'over'; emit(m, { type: 'over', winner: m.winner });
         } else {
           m.round++; resetRound(m); m.phase = 'intro'; m.phaseT = m.headless ? 0 : INTRO_T; emit(m, { type: 'round', round: m.round });
@@ -723,5 +768,5 @@
     return summarise(recs, [nm(i), nm(j)]);
   }
 
-  return { FREE_FROM, isFree, K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
+  return { FREE_FROM, isFree, K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, createDraftMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
 });

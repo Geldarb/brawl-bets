@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.8.5">
+<link rel="stylesheet" href="style.css?v=0.9.0">
 </head>
 <body>
 <div id="app">
@@ -35,6 +35,7 @@
     <div class="panel-scroll">
       <div class="arena-line" id="arenaLine">Tonight at the Sunset Dojo Rooftop</div>
       <div class="fvfpanel" id="fvfPanel"></div>
+      <div class="draftpanel" id="draftPanel"></div>
       <div class="cards">
         <button class="card" id="cardA" data-side="0"></button>
         <div class="vs">VS</div>
@@ -60,6 +61,7 @@
       <div class="scout"><button id="scoutBtn" class="smallbtn">🔍 Scout report <small>25</small></button><div id="scoutText"></div></div>
       <button id="champBtn" class="champbtn">👑 Champion Mode <small>build a fighter, survive the gauntlet</small></button>
       <button id="mpBtn" class="mpbtn">👥 Play with a friend <small>same fight, live, each bets their own coins</small></button>
+      <button id="draftBtn" class="draftbtn">⚔️ PvP Draft Tournament <small>draft 5 fighters + 3 relics · winner stays on · Extreme Mode</small></button>
       <button id="champRetire" class="retirebtn" style="display:none">🏳 Retire Champion</button>
       <button id="ufBtn" class="ufbtn">🥊 Ultimate Fighter <small>build a fighter, climb the world rankings</small></button>
       <div class="navrow">
@@ -68,7 +70,7 @@
         <button id="statsBtn" class="navbtn">📊 Stats</button>
       </div>
       <div class="row-foot">
-        <span class="ver">v0.8.5</span>
+        <span class="ver">v0.9.0</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -88,6 +90,7 @@
         <div class="meter"><div id="meterB"></div><em id="mlabB">SUPER</em></div>
       </div>
     </div>
+    <div class="drafthud" id="draftHud"><div class="dhside left"><div class="dhhead"><b id="dnickA">A</b><span class="dhp" id="dhpA"></span></div><div class="dhrow"><div class="dpips" id="dpipsA"></div><div class="drelics" id="drelicsA"></div></div></div><div class="dhmid"><b id="dbout">BOUT 1</b><span class="dext" id="dextBadge"></span></div><div class="dhside right"><div class="dhhead"><span class="dhp" id="dhpB"></span><b id="dnickB">B</b></div><div class="dhrow"><div class="drelics" id="drelicsB"></div><div class="dpips" id="dpipsB"></div></div></div></div>
     <div class="stage" id="stage">
       <canvas id="game"></canvas>
       <div class="flash" id="flash"></div>
@@ -95,6 +98,7 @@
       <div class="spname left" id="spA"></div>
       <div class="spname right" id="spB"></div>
       <div class="emotepop" id="emotePop"></div>
+      <div class="draftreveal" id="draftReveal"></div>
     </div>
     <div class="emotebar" id="emoteBar"></div>
     <div class="fight-foot">
@@ -170,11 +174,12 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/audio.js?v=0.8.5"></script>
-<script src="js/sim.js?v=0.8.5"></script>
-<script src="js/art.js?v=0.8.5"></script>
-<script src="js/champ.js?v=0.8.5"></script>
-<script src="js/uf.js?v=0.8.5"></script>
-<script src="js/main.js?v=0.8.5"></script>
+<script src="js/audio.js?v=0.9.0"></script>
+<script src="js/sim.js?v=0.9.0"></script>
+<script src="js/art.js?v=0.9.0"></script>
+<script src="js/champ.js?v=0.9.0"></script>
+<script src="js/draft.js?v=0.9.0"></script>
+<script src="js/uf.js?v=0.9.0"></script>
+<script src="js/main.js?v=0.9.0"></script>
 </body>
 </html>
