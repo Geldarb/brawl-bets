@@ -181,7 +181,7 @@
     flashes: [['colour', 'Colour flash'], ['white', 'White flash'], ['ring', 'Shock ring'], ['none', 'None']],
     colours: ['#ff6a1a', '#8fe6ff', '#fff04a', '#a24aff', '#9dffb0', '#ff5aa8', '#ffffff', '#ff3030'],
   };
-  const BUDGET = 10, PP_MAX = 5, RIDER2 = 2, SLOTS = 3, MULTI = { projectile: 3, slam: 1, uppercut: 3, burst: 4, trap: 1, counter: 3 };
+  const BUDGET = 10, PP_MAX = 5, RIDER2 = 2, SLOTS = 3, SIG_NAME_MAX = 28, MULTI = { projectile: 3, slam: 1, uppercut: 3, burst: 4, trap: 1, counter: 3 };
   const TRIG_MUL = { bar: 1, lowhp: 1, combo: 0.7 };
   const ids = (a) => a.map((x) => x[0]);
   const ppUsed = (g) => ids(FORGE.pp).reduce((t, k) => t + (g.pp[k] | 0), 0) + ((g.riders || []).length > 1 ? RIDER2 : 0);
@@ -191,7 +191,7 @@
   // every field checked, so a hand-edited save or a remote FvF build can't break the fight
   function cleanSig(g, i) {
     g = g && typeof g === 'object' ? g : {}; const pick = (v, list, d) => (list.indexOf(v) >= 0 ? v : d), num = (v) => Math.max(0, Math.min(PP_MAX, Math.round(+v || 0)));
-    const out = { name: String(g.name || '').replace(/[^A-Za-z0-9 '\-!.]/g, '').slice(0, 18) || 'Signature', shape: pick(g.shape, ids(FORGE.shapes), 'beam'), trigger: pick(g.trigger, ids(FORGE.triggers), 'bar'),
+    const out = { name: String(g.name || '').replace(/[^A-Za-z0-9 '\-!.]/g, '').slice(0, SIG_NAME_MAX) || 'Signature', shape: pick(g.shape, ids(FORGE.shapes), 'beam'), trigger: pick(g.trigger, ids(FORGE.triggers), 'bar'),
       element: pick(g.element, ids(SIG.element), 'fire'), element2: g.element2 ? pick(g.element2, ids(SIG.element), null) : null, pp: {}, riders: [...new Set((Array.isArray(g.riders) ? g.riders : []).filter((r) => ids(FORGE.riders).indexOf(r) >= 0))].slice(0, 2),
       chain: Number.isInteger(g.chain) && g.chain >= 0 && g.chain < SLOTS && g.chain !== i ? g.chain : null, xp: Math.max(0, Math.min(999, g.xp | 0)), ups: (Array.isArray(g.ups) ? g.ups : []).filter((u) => ids(FORGE.ups).indexOf(u) >= 0).slice(0, 2),
       cos: { col: FORGE.colours.indexOf(g.cos && g.cos.col) >= 0 ? g.cos.col : null, trail: pick(g.cos && g.cos.trail, ids(FORGE.trails), 'sparks'), flash: pick(g.cos && g.cos.flash, ids(FORGE.flashes), 'colour'), shout: cleanShout(g.cos && g.cos.shout) } };
@@ -304,5 +304,5 @@
   ];
   const startBonus = (lg) => (lg.stat3 ? 3 : lg.stat2 ? 2 : lg.stat1 ? 1 : 0);
   const rerollsOf = (lg) => (lg.reroll3 ? 3 : lg.reroll2 ? 2 : lg.reroll1 ? 1 : 0);
-  window.BBChamp = { FORGE, BUDGET, PP_MAX, RIDER2, SLOTS, ppUsed, sigLvl, upsDue, cleanShout, cleanSig, cleanSigs, newSigDraft, migrateSig, pairOf, forgeMove, forgeSummary, sigDefs, trigNeed, WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, weaponInfo, wpOf, W_HIT, W_DMG, W_OPP, W_OPP_ID, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
+  window.BBChamp = { FORGE, BUDGET, PP_MAX, RIDER2, SLOTS, SIG_NAME_MAX, ppUsed, sigLvl, upsDue, cleanShout, cleanSig, cleanSigs, newSigDraft, migrateSig, pairOf, forgeMove, forgeSummary, sigDefs, trigNeed, WEAPONS, WEAPON, weaponMove, weaponDrop, weaponStatText, weaponInfo, wpOf, W_HIT, W_DMG, W_OPP, W_OPP_ID, starterWeapons, STYLE_ADJ, SIG, sigMove, sigSummary, RARITY, TIERS, EVENTS, LEGACY, genPaths, fightCard, lpFor, startBonus, rerollsOf, STYLES, BEHAVES, STAT_KEYS, LOOK, SKINS, COLOURS, HAIRS, CAPS, buildDef, lookOf, moveOffer, perkOffer, moveInfo, nextOpponent, oppDef, coinsFor, MOVES };
 })();

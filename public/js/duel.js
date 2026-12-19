@@ -82,8 +82,8 @@
 
   function defaultBuild(nick, extreme) {
     const C = getC();
-    const budget = extreme ? EXTREME_PTS : START_PTS;
-    const each = Math.floor((budget - 20) / 5); // leaves 20 pts for a weapon/quirk or extra stats
+    const budget = typeof extreme === 'number' ? extreme : extreme ? EXTREME_PTS : START_PTS;
+    const each = Math.max(0, Math.floor((budget - 20) / 5)); // leaves 20 pts for a weapon/quirk or extra stats
     return {
       name: (nick ? nick.slice(0, 10) + '\'s ' : '') + 'Brawler',
       style: 'brawler',
@@ -166,15 +166,40 @@
     return out;
   }
 
-  function validateBuild(b, budget, prev, requireSig) {
+  // v0.9.3 Match Settings (Duel only). time = 0 means Off (KO only); shift = -1 means unlimited.
+  const SETTINGS_DEF = { start: null, perRound: 10, time: 0, bestOf: 5, shift: 10, sigRound: 3 };
+  const START_PRESETS = [50, 100, 150, 200, 300], PER_PRESETS = [0, 5, 10, 15, 20], TIME_PRESETS = [0, 30, 60, 90, 120], BO_PRESETS = [1, 3, 5, 7], SHIFT_PRESETS = [0, 5, 10, 20, -1];
+  function cleanSettings(raw) {
+    raw = raw && typeof raw === 'object' ? raw : {};
+    const num = (v) => (v === null || v === undefined || v === '' ? null : Math.round(Number(v)));
+    const one = (v, list, d) => (list.indexOf(v) >= 0 ? v : d);
+    let start = num(raw.start);
+    if (start !== null && !(start >= 10 && start <= 500)) start = null;
+    const bestOf = one(num(raw.bestOf), BO_PRESETS, 5);
+    let sigRound = num(raw.sigRound);
+    if (sigRound === null || !(sigRound >= 1)) sigRound = 3;
+    sigRound = Math.max(1, Math.min(bestOf, sigRound));
+    return { start, perRound: one(num(raw.perRound), PER_PRESETS, 10), time: one(num(raw.time), TIME_PRESETS, 0), bestOf,
+      shift: one(num(raw.shift), SHIFT_PRESETS, 10), sigRound };
+  }
+  const startPoints = (st, extreme) => (st && st.start !== null && st.start !== undefined ? st.start : extreme ? EXTREME_PTS : START_PTS);
+  const winsNeeded = (st) => Math.ceil(((st && st.bestOf) || 5) / 2);
+  function settingsSummary(st, extreme) {
+    st = cleanSettings(st);
+    return [startPoints(st, extreme) + ' start pts' + (extreme ? ' ⚡' : ''), 'Best of ' + st.bestOf, st.time ? st.time + 's rounds' : 'KO only',
+      '+' + st.perRound + ' winner / +' + st.perRound * 2 + ' loser per round', 'Shift ' + (st.shift < 0 ? 'unlimited' : '≤' + st.shift), '🌟 from R' + st.sigRound].join(' · ');
+  }
+
+  function validateBuild(b, budget, prev, requireSig, shiftLimit) {
+    const lim = shiftLimit === undefined || shiftLimit === null ? SHIFT_LIMIT : shiftLimit;
     const sp = spentPoints(b);
     if (sp > budget) return { ok: false, msg: 'Over budget by ' + (sp - budget) + ' pts' };
     if (prev) {
       const sh = shiftUsed(prev, b);
-      if (sh > SHIFT_LIMIT) return { ok: false, msg: 'Shift limit exceeded (' + sh + '/' + SHIFT_LIMIT + ')' };
+      if (lim >= 0 && sh > lim) return { ok: false, msg: 'Shift limit exceeded (' + sh + '/' + lim + ')' };
     }
     if (requireSig && (!b.sig || !String(b.sig.name || '').trim())) {
-      return { ok: false, msg: 'Create and name your Round 3 Signature Move first!' };
+      return { ok: false, msg: 'Forge your signature move to ready up (🌟 Sig tab)!' };
     }
     return { ok: true, spent: sp, left: budget - sp, shift: prev ? shiftUsed(prev, b) : 0 };
   }
@@ -229,6 +254,7 @@
 
   return {
     START_PTS, EXTREME_PTS, SHIFT_LIMIT, LOSER_BONUS, WINS_NEEDED,
+    SETTINGS_DEF, START_PRESETS, PER_PRESETS, TIME_PRESETS, BO_PRESETS, SHIFT_PRESETS, cleanSettings, startPoints, winsNeeded, settingsSummary,
     WEAPON_COST, QUIRKS, QUIRK_MAP,
     weaponCost, quirkCost, spentPoints, shiftUsed,
     defaultBuild, cleanBuild, validateBuild, buildDuelDef,

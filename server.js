@@ -54,6 +54,7 @@ function frame(op, data) {
 }
 
 // ---------- rooms ----------
+const Duel = require('./public/js/duel.js');
 const rooms = new Map(), LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX_PLAYERS = 4, START_DELAY = 3500;
 const rnd32 = () => crypto.randomBytes(4).readUInt32LE(0);
 function newCode() { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += LETTERS[crypto.randomInt(LETTERS.length)]; if (!rooms.has(c)) return c; } }
@@ -148,6 +149,9 @@ function view(room, forPid) {
       lastBuilds: d.lastBuilds,
       youBuild: forPid && d.current ? (d.current[forPid] || null) : null,
       finalBuilds: room.phase === 'duel_done' ? d.lastBuilds : null,
+      settings: Duel.cleanSettings(d.settings),
+      series: d.series || 0,
+      lastBonus: d.lastBonus || null,
     };
   }
   return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight, draft: draftView, duel: duelView, h2h: room.h2h, chat: room.chat,
@@ -181,7 +185,7 @@ function newDraftLobby(room, arena, extreme) {
 function newDuelLobby(room, arena, extreme) {
   room.round++; room.phase = 'duel_wait'; room.fight = null; room.draft = null;
   room.matchup = { duel: true, extreme: !!extreme, arena, oddsSeed: rnd32() };
-  room.duel = { extreme: !!extreme, arena, players: [], round: 1, scores: [0, 0], budgets: {}, current: {}, lastBuilds: null, ready: {}, history: [], lastLoser: null, winnerSide: -1 };
+  room.duel = { extreme: !!extreme, arena, settings: Duel.cleanSettings(room.duel && room.duel.settings), series: 0, players: [], round: 1, scores: [0, 0], budgets: {}, current: {}, lastBuilds: null, ready: {}, history: [], lastLoser: null, winnerSide: -1 };
   for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
   broadcast(room);
 }
@@ -229,7 +233,11 @@ function handle(ws, m, ctx) {
     const arena = int(m.arena, 0, 31); if (arena === null) return;
     return newDuelLobby(room, arena, !!m.extreme);
   }
-  if (m.t === 'duel_opts' && isHost && room.phase === 'duel_wait' && room.duel) {
+  if (m.t === 'duel_settings' && isHost && (room.phase === 'duel_wait' || room.phase === 'duel_done') && room.duel) {
+    room.duel.settings = Duel.cleanSettings(Object.assign({}, room.duel.settings, m.settings && typeof m.settings === 'object' ? m.settings : {}));
+    return broadcast(room);
+  }
+  if (m.t === 'duel_opts' && isHost && (room.phase === 'duel_wait' || room.phase === 'duel_done') && room.duel) {
     room.duel.extreme = !!m.extreme;
     if (room.matchup) room.matchup.extreme = !!m.extreme;
     return broadcast(room);
@@ -237,7 +245,8 @@ function handle(ws, m, ctx) {
   if (m.t === 'duel_start' && isHost && (room.phase === 'duel_wait' || room.phase === 'duel_done') && room.duel) {
     const on = connected(room);
     if (on.length < 2) return ws.send({ t: 'err', msg: 'Need 2 players in the room to start a Duel.' });
-    const d = room.duel, startPts = d.extreme ? 200 : 100;
+    const d = room.duel; d.settings = Duel.cleanSettings(d.settings); d.series = (d.series || 0) + 1;
+    const startPts = Duel.startPoints(d.settings, d.extreme);
     const pls = on.slice(0, 2).map((q) => q.pid);
     room.round++; room.phase = 'duel_build'; room.fight = null;
     d.players = pls; d.round = 1; d.scores = [0, 0];
@@ -263,11 +272,12 @@ function handle(ws, m, ctx) {
     if (sp > budget) return ws.send({ t: 'err', msg: 'Build exceeds point budget (' + sp + '/' + budget + ').' });
     const prev = d.round > 1 && d.lastBuilds ? d.lastBuilds[p.pid] : null;
     if (prev) {
-      const sh = duelShift(prev, build);
-      if (sh > 10) return ws.send({ t: 'err', msg: 'Between-round shift limit is 10 pts (used ' + sh + ').' });
+      const sh = duelShift(prev, build), lim = Duel.cleanSettings(d.settings).shift;
+      if (lim >= 0 && sh > lim) return ws.send({ t: 'err', msg: 'Between-round shift limit is ' + lim + ' pts (used ' + sh + ').' });
     }
-    if (d.round >= 3 && (!build.sig || !String(build.sig.name || '').trim())) {
-      return ws.send({ t: 'err', msg: 'Create your Round 3 Signature Move before locking in!' });
+    const sigFrom = Duel.cleanSettings(d.settings).sigRound;
+    if (d.round >= sigFrom && (!build.sig || !String(build.sig.name || '').trim())) {
+      return ws.send({ t: 'err', msg: (sigFrom === 1 ? 'Forge your signature move to ready up!' : 'Forge your signature move (needed from round ' + sigFrom + ') to ready up!') });
     }
     d.current[p.pid] = build;
     d.ready[p.pid] = true;
@@ -281,6 +291,8 @@ function handle(ws, m, ctx) {
         startAt: Date.now() + 3500,
         speeds: [[0, 1]],
         duel: {
+          settings: Duel.cleanSettings(d.settings),
+          series: d.series,
           round: d.round,
           extreme: !!d.extreme,
           arena: d.arena,
@@ -411,10 +423,14 @@ function handle(ws, m, ctx) {
       const how = typeof m.how === 'string' ? m.how.replace(/[^a-zA-Z ]/g, '').slice(0, 12) : 'ko';
       const hp = Array.isArray(m.hp) ? m.hp.slice(0, 2).map((x) => Math.max(0, Math.min(100, Math.round(Number(x) || 0)))) : null;
       d.history.push({ round: d.round, winner, how: how || 'ko', names: [s0.build.name || s0.nick, s1.build.name || s1.nick], nicks: [s0.nick, s1.nick], hp });
-      const loserPid = d.players[1 - winner];
+      // v0.9.3: after every round BOTH players get bonus points; the loser gets 2x the winner's amount
+      const per = Duel.cleanSettings(d.settings).perRound, startPts0 = Duel.startPoints(Duel.cleanSettings(d.settings), d.extreme);
+      const winPid = d.players[winner], loserPid = d.players[1 - winner];
       d.lastLoser = loserPid;
-      d.budgets[loserPid] = (d.budgets[loserPid] || (d.extreme ? 200 : 100)) + 10;
-      if (d.scores[winner] >= 3) {
+      d.budgets[winPid] = (d.budgets[winPid] || startPts0) + per;
+      d.budgets[loserPid] = (d.budgets[loserPid] || startPts0) + per * 2;
+      d.lastBonus = { [winPid]: per, [loserPid]: per * 2 };
+      if (d.scores[winner] >= Duel.winsNeeded(Duel.cleanSettings(d.settings))) {
         d.winnerSide = winner;
         room.phase = 'duel_done';
         const key = [s0.nick, s1.nick].sort().join(' vs '), wNick = room.fight.duel.sides[winner].nick;

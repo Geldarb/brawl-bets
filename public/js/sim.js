@@ -286,7 +286,7 @@
       f: [newFighter(defA, 0), newFighter(defB, 1)], projectiles: [], hazards: [], clones: [], projId: 0,
       round: opts.roundNum || 1, clock: 0, phase: 'intro', phaseT: 0, tick: 0, atkCounter: 0, winner: -1,
       roundLog: [], farTicks: 0, fightTicks: 0,
-      duel: { roundNum: opts.roundNum || 1, extreme: !!opts.extreme, roundTicks: 45 * FPS } };
+      duel: { roundNum: opts.roundNum || 1, extreme: !!opts.extreme, roundTicks: opts.roundTicks > 0 ? opts.roundTicks * FPS : Infinity } };
     m.phaseT = m.headless ? 0 : INTRO_T;
     emit(m, { type: 'round', round: m.round });
     return m;
