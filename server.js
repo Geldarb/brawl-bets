@@ -70,6 +70,44 @@ function clampSpec(v, depth) {
   if (v && typeof v === 'object') { const o = {}; Object.keys(v).slice(0, 40).forEach((k) => { if (/^[a-zA-Z0-9_]{1,16}$/.test(k)) o[k] = clampSpec(v[k], depth + 1); }); return o; }
   return null;
 }
+function clampDuelSpec(v, depth) {
+  if (depth > 4) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0, Math.min(300, Math.round(v * 100) / 100)) : 0;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'string') return v.replace(/[^\w #'\-.!]/g, '').slice(0, 28);
+  if (Array.isArray(v)) return v.slice(0, 24).map((x) => clampDuelSpec(x, depth + 1));
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).slice(0, 40).forEach((k) => { if (/^[a-zA-Z0-9_]{1,20}$/.test(k)) o[k] = clampDuelSpec(v[k], depth + 1); }); return o; }
+  return null;
+}
+const DUEL_W_TIER = {
+  oak_staff: 'C', iron_hammer: 'C', hunting_bow: 'C', twin_daggers: 'C', apprentice_wand: 'C', boarding_cutlass: 'C', wheelchair: 'C', minigun: 'C',
+  storm_spear: 'R', frost_scythe: 'R', titan_maul: 'R', gale_bow: 'R', racing_wheelchair: 'R', heavy_minigun: 'R',
+  dragon_fangs: 'L', sun_staff: 'L', void_scythe: 'L', thunder_hammer: 'L', thunder_wheelchair: 'L', dragon_minigun: 'L',
+};
+const DUEL_W_COST = { '': 0, C: 8, R: 16, L: 24 };
+const DUEL_Q_COST = { none: 0, giant: 14, tiny: 12, clone: 16, banana: 12, glass: 12, tank: 15, vampire: 12, lucky: 12, spring: 10, cactus: 12, party: 12, berserk: 12 };
+const duelWCost = (w) => DUEL_W_COST[DUEL_W_TIER[w] || ''] || 0;
+const duelQCost = (q) => DUEL_Q_COST[q] || 0;
+function duelSpent(b) {
+  const st = (b && b.stats) || {};
+  let sum = 0;
+  for (const k of ['power', 'speed', 'defence', 'hp', 'special']) sum += Math.max(0, Math.floor(Number(st[k]) || 0));
+  return sum + duelWCost(b && b.weapon) + duelQCost(b && b.quirk);
+}
+function duelShift(prev, cur) {
+  if (!prev) return 0;
+  let sh = 0;
+  for (const k of ['power', 'speed', 'defence', 'hp', 'special']) {
+    const a = Math.max(0, Math.floor(Number(prev.stats && prev.stats[k]) || 0));
+    const b = Math.max(0, Math.floor(Number(cur.stats && cur.stats[k]) || 0));
+    if (b < a) sh += (a - b);
+  }
+  const pw = prev.weapon || '', cw = cur.weapon || '';
+  if (pw !== cw) { const pc = duelWCost(pw), cc = duelWCost(cw); sh += pc > cc ? (pc - cc) : (pw ? 4 : 0); }
+  const pq = prev.quirk || 'none', cq = cur.quirk || 'none';
+  if (pq !== cq) { const pc = duelQCost(pq), cc = duelQCost(cq); sh += pc > cc ? (pc - cc) : (pq !== 'none' ? 4 : 0); }
+  return sh;
+}
 const EMOTES = 12, CHAT_MAX = 80;
 function view(room, forPid) {
   let draftView = null;
@@ -91,7 +129,28 @@ function view(room, forPid) {
       } : null,
     };
   }
-  return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight, draft: draftView, h2h: room.h2h, chat: room.chat,
+  let duelView = null;
+  if (room.duel) {
+    const d = room.duel;
+    duelView = {
+      extreme: !!d.extreme,
+      arena: d.arena,
+      round: d.round,
+      scores: d.scores.slice(),
+      winnerSide: d.winnerSide,
+      lastLoser: d.lastLoser,
+      history: d.history,
+      players: (d.players || []).map((pid) => {
+        const pl = room.players.get(pid);
+        return { pid, nick: pl ? pl.nick : 'Player', connected: !!(pl && pl.ws && pl.ws.open), budget: d.budgets[pid] || (d.extreme ? 200 : 100), ready: !!d.ready[pid] };
+      }),
+      // Visibility rule: hidden in round 1; after each round, lastBuilds shows the build used in that round; current edits stay private to forPid
+      lastBuilds: d.lastBuilds,
+      youBuild: forPid && d.current ? (d.current[forPid] || null) : null,
+      finalBuilds: room.phase === 'duel_done' ? d.lastBuilds : null,
+    };
+  }
+  return { code: room.code, host: room.host, phase: room.phase, round: room.round, matchup: room.matchup, fight: room.fight, draft: draftView, duel: duelView, h2h: room.h2h, chat: room.chat,
     players: [...room.players.values()].map((p) => ({ pid: p.pid, nick: p.nick, connected: !!(p.ws && p.ws.open), bet: p.bet, result: p.result, hasFighter: !!p.spec })) };
 }
 function broadcast(room) { const now = Date.now(); for (const p of room.players.values()) if (p.ws && p.ws.open) p.ws.send({ t: 'state', room: view(room, p.pid), you: p.pid, now }); }
@@ -107,15 +166,22 @@ function maybeStart(room) {
   broadcast(room);
 }
 function newRound(room, matchup) {
-  room.round++; room.phase = 'betting'; room.fight = null; room.draft = null;
+  room.round++; room.phase = 'betting'; room.fight = null; room.draft = null; room.duel = null;
   room.matchup = Object.assign(matchup, { oddsSeed: rnd32() });
   for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
   broadcast(room);
 }
 function newDraftLobby(room, arena, extreme) {
-  room.round++; room.phase = 'draft_wait'; room.fight = null;
+  room.round++; room.phase = 'draft_wait'; room.fight = null; room.duel = null;
   room.matchup = { draft: true, extreme: !!extreme, arena, oddsSeed: rnd32() };
   room.draft = { extreme: !!extreme, arena, drafters: [], byPid: {} };
+  for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
+  broadcast(room);
+}
+function newDuelLobby(room, arena, extreme) {
+  room.round++; room.phase = 'duel_wait'; room.fight = null; room.draft = null;
+  room.matchup = { duel: true, extreme: !!extreme, arena, oddsSeed: rnd32() };
+  room.duel = { extreme: !!extreme, arena, players: [], round: 1, scores: [0, 0], budgets: {}, current: {}, lastBuilds: null, ready: {}, history: [], lastLoser: null, winnerSide: -1 };
   for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
   broadcast(room);
 }
@@ -159,6 +225,75 @@ function handle(ws, m, ctx) {
   }
   const room = ctx.room, p = ctx.p; if (!room || !p) return;
   const isHost = room.host === p.pid;
+  if (m.t === 'matchup' && isHost && room.phase !== 'fighting' && m.duel) {
+    const arena = int(m.arena, 0, 31); if (arena === null) return;
+    return newDuelLobby(room, arena, !!m.extreme);
+  }
+  if (m.t === 'duel_opts' && isHost && room.phase === 'duel_wait' && room.duel) {
+    room.duel.extreme = !!m.extreme;
+    if (room.matchup) room.matchup.extreme = !!m.extreme;
+    return broadcast(room);
+  }
+  if (m.t === 'duel_start' && isHost && (room.phase === 'duel_wait' || room.phase === 'duel_done') && room.duel) {
+    const on = connected(room);
+    if (on.length < 2) return ws.send({ t: 'err', msg: 'Need 2 players in the room to start a Duel.' });
+    const d = room.duel, startPts = d.extreme ? 200 : 100;
+    const pls = on.slice(0, 2).map((q) => q.pid);
+    room.round++; room.phase = 'duel_build'; room.fight = null;
+    d.players = pls; d.round = 1; d.scores = [0, 0];
+    d.budgets = { [pls[0]]: startPts, [pls[1]]: startPts };
+    d.current = {}; d.lastBuilds = null; d.ready = {}; d.history = []; d.lastLoser = null; d.winnerSide = -1;
+    for (const q of room.players.values()) q.result = null;
+    return broadcast(room);
+  }
+  if (m.t === 'duel_cancel' && isHost && room.phase === 'duel_build' && room.duel) {
+    room.phase = 'duel_wait'; room.duel.players = []; room.duel.ready = {};
+    return broadcast(room);
+  }
+  if (m.t === 'duel_unready' && room.phase === 'duel_build' && room.duel && room.duel.players.includes(p.pid)) {
+    room.duel.ready[p.pid] = false;
+    return broadcast(room);
+  }
+  if (m.t === 'duel_ready' && room.phase === 'duel_build' && room.duel && room.duel.players.includes(p.pid)) {
+    const d = room.duel;
+    if (!m.build || typeof m.build !== 'object' || JSON.stringify(m.build).length > 8000) return ws.send({ t: 'err', msg: 'Invalid build.' });
+    const build = clampDuelSpec(m.build, 0);
+    const budget = d.budgets[p.pid] || (d.extreme ? 200 : 100);
+    const sp = duelSpent(build);
+    if (sp > budget) return ws.send({ t: 'err', msg: 'Build exceeds point budget (' + sp + '/' + budget + ').' });
+    const prev = d.round > 1 && d.lastBuilds ? d.lastBuilds[p.pid] : null;
+    if (prev) {
+      const sh = duelShift(prev, build);
+      if (sh > 10) return ws.send({ t: 'err', msg: 'Between-round shift limit is 10 pts (used ' + sh + ').' });
+    }
+    if (d.round >= 3 && (!build.sig || !String(build.sig.name || '').trim())) {
+      return ws.send({ t: 'err', msg: 'Create your Round 3 Signature Move before locking in!' });
+    }
+    d.current[p.pid] = build;
+    d.ready[p.pid] = true;
+    if (d.players.every((pid) => d.ready[pid] && d.current[pid])) {
+      // Both players locked in: roll a fresh random seed NOW (never fixed in advance)
+      room.phase = 'fighting';
+      for (const q of room.players.values()) q.result = null;
+      room.fight = {
+        id: room.round + '-d' + d.round + '-' + rnd32().toString(36),
+        seed: rnd32(),
+        startAt: Date.now() + 3500,
+        speeds: [[0, 1]],
+        duel: {
+          round: d.round,
+          extreme: !!d.extreme,
+          arena: d.arena,
+          scores: d.scores.slice(),
+          sides: d.players.map((pid) => {
+            const pl = room.players.get(pid);
+            return { pid, nick: pl ? pl.nick : 'Player', build: d.current[pid] };
+          }),
+        },
+      };
+    }
+    return broadcast(room);
+  }
   if (m.t === 'matchup' && isHost && room.phase !== 'fighting' && m.draft) {
     const arena = int(m.arena, 0, 31); if (arena === null) return;
     return newDraftLobby(room, arena, !!m.extreme);
@@ -265,6 +400,32 @@ function handle(ws, m, ctx) {
       room.fight.recorded = true; const [A, B] = room.fight.fvf, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.fvf[winner].nick;
       const r = room.h2h[key] || (room.h2h[key] = {}); r[w] = (r[w] || 0) + 1; room.fight.fvfWinner = winner;
       if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
+    }
+    if (room.fight.duel && room.duel && winner !== null && !room.fight.recorded) {
+      room.fight.recorded = true;
+      room.fight.duelWinner = winner;
+      const d = room.duel;
+      d.scores[winner]++;
+      const [s0, s1] = room.fight.duel.sides;
+      d.lastBuilds = { [s0.pid]: s0.build, [s1.pid]: s1.build };
+      const how = typeof m.how === 'string' ? m.how.replace(/[^a-zA-Z ]/g, '').slice(0, 12) : 'ko';
+      const hp = Array.isArray(m.hp) ? m.hp.slice(0, 2).map((x) => Math.max(0, Math.min(100, Math.round(Number(x) || 0)))) : null;
+      d.history.push({ round: d.round, winner, how: how || 'ko', names: [s0.build.name || s0.nick, s1.build.name || s1.nick], nicks: [s0.nick, s1.nick], hp });
+      const loserPid = d.players[1 - winner];
+      d.lastLoser = loserPid;
+      d.budgets[loserPid] = (d.budgets[loserPid] || (d.extreme ? 200 : 100)) + 10;
+      if (d.scores[winner] >= 3) {
+        d.winnerSide = winner;
+        room.phase = 'duel_done';
+        const key = [s0.nick, s1.nick].sort().join(' vs '), wNick = room.fight.duel.sides[winner].nick;
+        const r = room.h2h[key] || (room.h2h[key] = {}); r[wNick] = (r[wNick] || 0) + 1;
+        if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
+      } else {
+        d.round++;
+        d.ready = {};
+        room.phase = 'duel_build';
+      }
+      return broadcast(room);
     }
     if (room.fight.draft && winner !== null && !room.fight.recorded) {
       room.fight.recorded = true;

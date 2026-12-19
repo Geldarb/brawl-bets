@@ -491,3 +491,60 @@ body.draftextreme .dext{display:inline-block}
 .modal.draftres{z-index:30}
 .modal.draftres .modal-box{border-color:#ffd23d}
 .resnote{font-size:12px;opacity:.8;margin-top:6px}
+
+/* ---------- v0.9.2 Build-a-Brawler Duel ---------- */
+.duelbtn{display:block;width:100%;margin:8px 0 0;padding:12px 14px;border-radius:16px;border:3px solid #16121f;background:linear-gradient(#ff6b35,#c9332b);color:#fff;font-size:17px;font-weight:900;text-align:left;box-shadow:0 4px 0 #16121f;cursor:pointer}
+.duelbtn small{display:block;font-size:11px;font-weight:700;opacity:.92;margin-top:2px}
+.duelpanel{display:none;background:linear-gradient(#2c1b57,#1d123d);border:3px solid #ff9a2a;border-radius:18px;padding:12px;margin:8px 0;box-shadow:0 5px 0 #0e0820}
+.duelpanel.show{display:block}
+body.in-duel .cards,body.in-duel #pickHint,body.in-duel #betInfoBtn,body.in-duel .bettypes,body.in-duel .stakes,body.in-duel .customrow,body.in-duel .customerr,body.in-duel .returns,body.in-duel #fightBtn,body.in-duel #watchBtn,body.in-duel .rerollrow,body.in-duel .scout,body.in-duel #champBtn,body.in-duel #mpBtn,body.in-duel #draftBtn,body.in-duel #duelBtn,body.in-duel #ufBtn,body.in-duel #champRetire{display:none!important}
+.duel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.duel-head b{font-size:16px;color:#ffd23d}
+.duel-score{background:#150d2e;border:2px solid #59449c;border-radius:10px;padding:4px 9px;font-size:13px;font-weight:900;color:#fff}
+.duel-pts{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;background:#160e31;border:2px solid #ffd23d;border-radius:12px;padding:8px 10px;margin-bottom:8px}
+.duel-pts .bigpts{font-size:18px;font-weight:900;color:#ffd23d}
+.duel-pts .bigpts.over{color:#ff5a7a}
+.duel-pts .subpts{font-size:12px;font-weight:800;color:#9fe8ff}
+.duel-bonus{background:linear-gradient(#2c6e3b,#1d4e29);border:2px solid #63eb8e;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:900;color:#d6ffe2;margin-bottom:8px;text-align:center}
+.duel-prev{display:flex;align-items:center;gap:10px;background:#180f36;border:2px solid #493880;border-radius:12px;padding:6px 10px;margin-bottom:8px}
+.duel-prev canvas{width:76px;height:76px;border-radius:10px;background:#110a26;border:2px solid #352766;flex-shrink:0}
+.duel-prev .dpmeta{flex:1;min-width:0}
+.duel-prev input{width:100%;padding:7px 9px;border-radius:9px;border:2px solid #5d499e;background:#24184f;color:#fff;font-size:14px;font-weight:800}
+.duel-prev .dpsub{font-size:11px;color:#b8c7ff;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.duel-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:8px}
+.duel-tabs button{min-height:40px;border-radius:10px;border:2px solid #4b3a86;background:#23164a;color:#cfd8ff;font-size:12px;font-weight:900;cursor:pointer;padding:4px}
+.duel-tabs button.on{background:#ffd23d;color:#16121f;border-color:#16121f}
+.duel-tabs button.req{border-color:#ff5a7a;box-shadow:0 0 0 2px #ff5a7a55}
+.duel-stat{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;background:#211547;border:2px solid #43327a;border-radius:12px;padding:7px 9px;margin-bottom:6px}
+.duel-stat .sn{font-size:13px;font-weight:900}
+.duel-stat .sn small{color:#ffd23d;font-size:15px;margin-left:5px}
+.duel-stat .sbtns{display:flex;gap:4px}
+.duel-stat .sbtns button{min-width:40px;min-height:38px;border-radius:9px;border:2px solid #16121f;background:#3a2875;color:#fff;font-size:13px;font-weight:900;cursor:pointer;padding:0 6px}
+.duel-stat .sbtns button.plus{background:#2d8f53}
+.duel-stat .sbtns button.dump{background:#d9483b;font-size:11px}
+.duel-stat .sbtns button:disabled{opacity:.38}
+.duel-qgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.duel-qcard{display:flex;flex-direction:column;gap:3px;text-align:left;padding:8px;border-radius:12px;border:2px solid #493884;background:#211547;color:#fff;cursor:pointer;min-height:74px}
+.duel-qcard.on{border-color:#ffd23d;background:#362470;box-shadow:0 0 0 2px #ffd23d55}
+.duel-qcard .qh{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900}
+.duel-qcard .qc{background:#150d2e;color:#ffd23d;border-radius:7px;padding:1px 6px;font-size:11px}
+.duel-qcard .qd{font-size:10.5px;line-height:1.25;opacity:.88}
+.duel-wlist{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.duel-wcard{text-align:left;padding:8px;border-radius:11px;border:2px solid #493884;background:#211547;color:#fff;cursor:pointer;min-height:54px}
+.duel-wcard.on{border-color:#ffd23d;background:#362470}
+.duel-wcard .wt{display:inline-block;font-size:10px;font-weight:900;padding:1px 5px;border-radius:5px;margin-right:4px}
+.duel-wcard .wt.C{background:#52d681;color:#102216}
+.duel-wcard .wt.R{background:#4da6ff;color:#0b1a2e}
+.duel-wcard .wt.L{background:#ffd23d;color:#1c1306}
+.duel-wcard .wn{font-size:12px;font-weight:900}
+.duel-wcard .wc{font-size:11px;color:#ffd23d;font-weight:800;margin-top:2px}
+.duel-spy{background:#180f36;border:2px solid #6b52bd;border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:12px}
+.duel-spy b{color:#ffd23d}
+.duel-spy .spy-row{margin-top:4px;line-height:1.35;color:#dbe4ff}
+.duel-ready-row{display:flex;gap:8px;margin-top:10px}
+.duel-ready-row .bigbtn{flex:1;margin:0;height:auto;min-height:54px;padding:10px 14px;font-size:18px;line-height:1.15}
+.duel-recap{text-align:left;max-height:52vh;overflow-y:auto;margin:8px 0}
+.duel-recap .dr-row{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:8px;background:#211547;margin-bottom:4px;font-size:12px;font-weight:800}
+.duel-recap .dr-builds{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.duel-recap .dr-bcard{background:#180f36;border:2px solid #4d3b8a;border-radius:10px;padding:7px;font-size:11px;line-height:1.35}
+.duel-recap .dr-bcard b{display:block;color:#ffd23d;font-size:12px;margin-bottom:3px}

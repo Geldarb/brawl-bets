@@ -1,8 +1,8 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.9.1';
-  const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp, D = window.BBDraft;
+  const VERSION = '0.9.2';
+  const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp, D = window.BBDraft, DU = window.BBDuel;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
   const START_COINS = 100, TOPUP = 100, MC_SIMS = 400, SCOUT_COST = 25, BOSS_CHANCE = 0.1;
@@ -149,6 +149,7 @@
     if (!mu) return;
     if (mu.fvf) { renderFvf(); return; }
     if (mu.draft) { renderDraft(); return; }
+    if (mu.duel) { renderDuel(); return; }
     const ready = !!mu.odds;
     [$('cardA'), $('cardB')].forEach((el, i) => { el.classList.toggle('picked', mu.pick === i); el.querySelector('.oddsVal').textContent = ready ? mu.odds.odds[i].toFixed(2) : '…'; });
     $('pickHint').textContent = !ready ? 'The bookies are crunching ' + MC_SIMS + ' practice fights…' : mu.pick < 0 ? 'Tap a fighter to back them' : 'Backing ' + R[mu.pick === 0 ? mu.a : mu.b].name;
@@ -312,11 +313,11 @@
   const VOTE_TICKS = (() => { const q = parseInt(new URLSearchParams(location.search).get('voteticks') || '', 10); return q >= 60 && q <= 180 * 60 ? q : 180 * 60; })();
   function startFight(b) { mpPendSpeed = null;
     bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null;
-    match = b.draft ? Sim.createDraftMatch(b.draft.sides[0].defs, b.draft.sides[1].defs, b.seed, { extreme: !!b.draft.extreme, voteTicks: VOTE_TICKS }) : Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed);
+    match = b.draft ? Sim.createDraftMatch(b.draft.sides[0].defs, b.draft.sides[1].defs, b.seed, { extreme: !!b.draft.extreme, voteTicks: VOTE_TICKS }) : b.duel ? Sim.createDuelMatch(b.defs[0], b.defs[1], b.seed, { roundNum: b.duel.round, extreme: !!b.duel.extreme }) : Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed);
     speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
     document.body.classList.toggle('draftfight', !!b.draft);
-    $('voteBox').classList.remove('show'); $('relicPop').classList.remove('show'); if (!b.draft) $('resultModal').classList.remove('draftres');
-    document.body.classList.toggle('draftextreme', !!(b.draft && b.draft.extreme));
+    $('voteBox').classList.remove('show'); $('relicPop').classList.remove('show'); if (!b.draft && !b.duel) $('resultModal').classList.remove('draftres');
+    document.body.classList.toggle('draftextreme', !!((b.draft && b.draft.extreme) || (b.duel && b.duel.extreme)));
     if (!b.draft) $('draftReveal').classList.remove('show');
     updateFF(); show('fightScreen'); resize();
     $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
@@ -333,6 +334,7 @@
       $('slip').innerHTML = '⚔️ <b>Draft Tournament' + (b.draft.extreme ? ' · EXTREME' : '') + '</b> · room ' + b.mp + '<br>' + esc(sA.nick) + ' vs ' + esc(sB.nick) + ' · no coins staked';
       $('feed').innerHTML = ''; lastT = performance.now(); return;
     }
+    if (b.duel) { $('slip').innerHTML = '🛠️ <b>Build-a-Brawler Duel' + (b.duel.extreme ? ' · ⚡ EXTREME' : '') + '</b> · R' + b.duel.round + ' (Bo5: ' + b.duel.scores[0] + '–' + b.duel.scores[1] + ')<br>' + esc(b.duel.sides[0].nick) + ' vs ' + esc(b.duel.sides[1].nick) + ' · bragging rights'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.fvf) { $('slip').innerHTML = '🥊 <b>Fighter vs Fighter</b> · room ' + b.mp + '<br>' + esc(b.fvf[0].nick) + ' vs ' + esc(b.fvf[1].nick) + ' · bragging rights'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.mp) { $('slip').innerHTML = '👥 <b>Room ' + b.mp + '</b><br>' + (b.watch ? 'Just watching' : b.stake + ' on ' + R[b.pick === 0 ? b.a : b.b].name.split(' ')[0] + ' @ ' + b.odds.toFixed(2) + ' → ' + Math.round(b.stake * b.odds)); $('feed').innerHTML = ''; lastT = performance.now(); return; }
     if (b.uf) { $('slip').innerHTML = '🥊 <b>Ultimate Fighter</b> · #' + save.uf.rank + ' vs #' + save.uf.opp.rank + (save.uf.opp.rival ? ' (rival!)' : '') + '<br>Win: +' + U.coinsFor(save.uf, save.uf.opp, true) + ' coins'; $('feed').innerHTML = ''; lastT = performance.now(); return; }
@@ -390,7 +392,10 @@
       else if (e.type === 'special') { const smv = match.f[e.who].move; if (smv && smv.sig) { const cs = smv.cos || {}; Au.ult(); if (cs.flash !== 'none') flash(cs.flash === 'white' ? '#ffffff88' : (smv.colour || match.f[e.who].def.sp.colour) + '88'); shake = { t: 0.3, amp: 5 }; if (cs.shout) bubbles.push({ side: e.who, text: cs.shout + (e.chain ? ' (chain!)' : ''), life: 1.8 }); } spBanner(e.who, e.name); feed(match.f[e.who].def.name.split(' ')[0] + ' unleashes <b>' + e.name + '</b>!'); }
       else if (e.type === 'hit') { hitFx(e); const hm = match.f[e.who].move; if (hm && hm.cos && !e.blocked) { const cf = hm.cos.flash; if (cf === 'ring') { fx.push({ k: 'ring', x: e.x, y: e.y, life: 0.45, max: 0.45, col: hm.colour, big: true }); fx.push({ k: 'ring', x: e.x, y: e.y, life: 0.3, max: 0.3, col: '#fff' }); } else if (cf === 'white' || cf === 'colour') fx.push({ k: 'ring', x: e.x, y: e.y, life: 0.25, max: 0.25, col: cf === 'white' ? '#fff' : hm.colour, big: true }); } }
       else if (e.type === 'proj') Snd.shot();
-      else if (e.type === 'dodge') { Au.dodge(); fx.push({ k: 'pow', x: e.x, y: 150, life: 0.6, max: 0.6, text: 'MISS!' }); }
+      else if (e.type === 'banana') { feed('🍌 ' + esc(match.f[e.who].def.name) + ' tossed a banana peel!'); return; }
+    if (e.type === 'slip') { fx.push({ k: 'pow', x: e.x, y: 80, life: 0.7, max: 0.7, text: 'SLIP!' }); Snd.hit(false); feed('🍌 ' + esc(match.f[e.who].def.name) + ' slipped on a banana!'); return; }
+    if (e.type === 'clone') { fx.push({ k: 'ring', x: e.x, y: 90, life: 0.3, max: 0.3, col: '#c98bff', big: false }); feed('👥 ' + esc(match.f[e.who].def.name) + ' sent a Clone Double!'); return; }
+    if (e.type === 'dodge') { Au.dodge(); fx.push({ k: 'pow', x: e.x, y: 150, life: 0.6, max: 0.6, text: 'MISS!' }); }
       else if (e.type === 'mark') markers.push({ x: e.x, kind: e.kind, who: e.who, life: 0.9 });
       else if (e.type === 'strike') { const col = match.f[e.who].def.sp.colour; fx.push({ k: 'strike', x: e.x, kind: e.kind, life: 0.35, max: 0.35, col }); Snd.hit(true); }
       else if (e.type === 'smoke') { for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2; fx.push({ k: 'smoke', x: e.x, y: 70 + Math.random() * 60, vx: Math.cos(a) * 1.5, vy: Math.sin(a) * 1.2 + 0.5, life: 0.6, max: 0.6, r: 14 + Math.random() * 12 }); } }
@@ -502,6 +507,26 @@
       if (f.pk) drawLegend(f, sx, sy, groundY, scale, time, false);
       drawSpecialFx(f, pos[i], pos[1 - i], toS, scale, time);
       if (f.state === 'attack' && f.move && f.move.sig && !(f.move.cos && f.move.cos.trail === 'none') && Math.random() < Math.min(1, dt * 60 * 0.8)) sigParticles(f.move, pos[i].x, f.move.colour || f.def.sp.colour);
+    }
+    if (match.hazards && match.hazards.length) {
+      for (const hz of match.hazards) {
+        const [hx, hy] = toS(hz.x, 8);
+        ctx.save(); ctx.translate(hx, hy);
+        ctx.fillStyle = '#ffe03d'; ctx.strokeStyle = '#16121f'; ctx.lineWidth = Math.max(2, 2.5 * scale);
+        ctx.beginPath(); ctx.arc(0, 0, 12 * scale, Math.PI * 0.1, Math.PI * 0.9, true); ctx.lineTo(-14 * scale, 6 * scale); ctx.quadraticCurveTo(0, -2 * scale, 14 * scale, 6 * scale); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#5c3c10'; ctx.fillRect(-2 * scale, -13 * scale, 4 * scale, 4 * scale);
+        ctx.restore();
+      }
+    }
+    if (match.clones && match.clones.length) {
+      for (const cl of match.clones) {
+        const [cx, cy] = toS(cl.x, 12);
+        ctx.save(); ctx.translate(cx, cy); ctx.globalAlpha = 0.78;
+        ctx.fillStyle = cl.col || '#c98bff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, 2 * scale);
+        ctx.beginPath(); ctx.arc(0, -48 * scale, 14 * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-13 * scale, -34 * scale, 26 * scale, 34 * scale, 8 * scale) : ctx.rect(-13 * scale, -34 * scale, 26 * scale, 34 * scale); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
     }
     for (const p of match.projectiles) drawProj(p, toS, scale, time);
     drawFx(dt * speed, toS, scale);
@@ -618,7 +643,7 @@
     });
     const tEl = $('timer');
     if (match.draft) { if (hudLast.timerOff !== 1) { hudLast.timerOff = 1; tEl.textContent = '∞'; tEl.classList.remove('low'); tEl.classList.add('notimer'); tEl.title = 'No time limit'; } }
-    else { if (hudLast.timerOff) { hudLast.timerOff = 0; tEl.classList.remove('notimer'); } const left = Math.max(0, Math.ceil((Sim.ROUND_TICKS - match.clock) / 60)); tEl.textContent = left; tEl.classList.toggle('low', left <= 5); }
+    else { if (hudLast.timerOff) { hudLast.timerOff = 0; tEl.classList.remove('notimer'); } const rTicks = match.duel ? match.duel.roundTicks : Sim.ROUND_TICKS; const left = Math.max(0, Math.ceil((rTicks - match.clock) / 60)); tEl.textContent = left; tEl.classList.toggle('low', left <= 5); }
     if (match.draft) {
       const dr = match.draft;
       const bTxt = 'BOUT ' + dr.bout;
@@ -668,6 +693,7 @@
     if (bet && bet.champ) { match = null; bet = null; openChamp(save.champ ? 'hub' : 'hall'); return; }
     if (bet && bet.uf) { match = null; bet = null; openUf(save.uf ? 'career' : 'create'); return; }
     if (bet && bet.draft) { draftResultDismiss(); return; }
+    if (bet && bet.duel) { duelResultDismiss(); return; }
     if (bet && bet.mp) { if (isHost()) hostPickMatchup(false); else $('resultModal').classList.add('show'); return; }
     match = null; show('betScreen');
     newMatchup(); checkBroke();
@@ -1140,16 +1166,24 @@
   // The server only relays. Each player bets their OWN localStorage coins. The fight seed is rolled by the
   // server after everyone locks in, and every client runs the same deterministic sim against a shared clock.
   const MP_KEY = 'brawlbets.mp', PID_KEY = 'brawlbets.pid';
-  let mp = null, mpPendingBoot = null, mpStartDraft = false;
+  let mp = null, mpPendingBoot = null, mpStartDraft = false, mpStartDuel = false, duelResultLock = null;
   const myPid = (() => { let p = localStorage.getItem(PID_KEY); if (!p || !/^[a-z0-9]{8,20}$/.test(p)) { p = ''; const a = new Uint32Array(3); crypto.getRandomValues(a); a.forEach((x) => { p += x.toString(36); }); p = p.slice(0, 16).padEnd(8, '0'); localStorage.setItem(PID_KEY, p); } return p; })();
   const srvNow = () => Date.now() + (mp ? mp.offset : 0);
   const shareLink = (code) => location.origin + location.pathname + '?room=' + code;
   function mpStatus(t, cls) { const el = $('mpStatus'); if (el) { el.innerHTML = t; el.className = 'mpstatus ' + (cls || ''); } const rb = $('roomConn'); if (rb) rb.innerHTML = t; }
   function openLobby(code) {
-    show('mpScreen'); $('mpLead').innerHTML = mpStartDraft ? '⚔️ <b>PvP Draft Tournament</b>: draft 5 fighters + 3 relics, winner stays on. Bragging rights only — no coins are staked. No accounts, just a nickname.' : 'Watch the same fight live. Each of you bets your own coins. No accounts, just a nickname.'; $('mpScreen').querySelector('.subhead b').textContent = mpStartDraft ? 'PvP Draft Tournament' : 'Play with a friend'; $('mpNick').value = save.nick || ''; $('mpCode').value = code || ''; mpStatus(code ? 'Enter your nickname, then tap <b>Join room</b>.' : '');
+    show('mpScreen');
+    $('mpLead').innerHTML = mpStartDuel
+      ? '🛠️ <b>Build-a-Brawler Duel</b>: Best of 5 online PvP! Build 1 custom fighter with 100 uncapped points, 12 quirks, all weapons &amp; styles, plus a Round 3 Signature Move. Bragging rights only — no coins staked.'
+      : mpStartDraft
+        ? '⚔️ <b>PvP Draft Tournament</b>: draft 5 fighters + 3 relics, winner stays on. Bragging rights only — no coins are staked. No accounts, just a nickname.'
+        : 'Watch the same fight live. Each of you bets your own coins. No accounts, just a nickname.';
+    $('mpScreen').querySelector('.subhead b').textContent = mpStartDuel ? 'Build-a-Brawler Duel' : mpStartDraft ? 'PvP Draft Tournament' : 'Play with a friend';
+    $('mpNick').value = save.nick || ''; $('mpCode').value = code || ''; mpStatus(code ? 'Enter your nickname, then tap <b>Join room</b>.' : '');
   }
-  $('mpBtn').onclick = () => { mpStartDraft = false; openLobby(''); };
-  $('draftBtn').onclick = () => { mpStartDraft = true; openLobby(''); };
+  $('mpBtn').onclick = () => { mpStartDraft = false; mpStartDuel = false; openLobby(''); };
+  $('draftBtn').onclick = () => { mpStartDraft = true; mpStartDuel = false; openLobby(''); };
+  $('duelBtn').onclick = () => { mpStartDraft = false; mpStartDuel = true; openLobby(''); };
   $('mpBack').onclick = () => { show('betScreen'); renderBet(); };
   const nickOk = () => { const n = $('mpNick').value.replace(/[^\w '\-.!]/g, '').trim().slice(0, 14); if (!n) { mpStatus('Pick a nickname first.', 'err'); return null; } save.nick = n; persist(); return n; };
   $('mpCreate').onclick = () => { const n = nickOk(); if (n) mpConnect({ create: true, nick: n }); };
@@ -1157,7 +1191,7 @@
   $('mpCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
   function mpConnect(opts) {
     if (mp && mp.ws) { mp.leaving = true; try { mp.ws.close(); } catch (e) { /* ignore */ } }
-    mp = { opts, ws: null, room: null, offset: 0, rtt: 1e9, tries: 0, leaving: false, code: opts.code || null, fightId: null, round: -1, mode: mpStartDraft ? 'draft' : 'bet', draftExtreme: false }; mpStartDraft = false;
+    mp = { opts, ws: null, room: null, offset: 0, rtt: 1e9, tries: 0, leaving: false, code: opts.code || null, fightId: null, round: -1, mode: mpStartDuel ? 'duel' : mpStartDraft ? 'draft' : 'bet', draftExtreme: false, duelExtreme: false }; mpStartDraft = false; mpStartDuel = false;
     open();
     function open() {
       if (!mp || mp.leaving) return;
@@ -1191,6 +1225,7 @@
   const isHost = () => mp && mp.room && mp.room.host === myPid;
   function hostPickMatchup(same) {
     let a, b, arena;
+    if (mp.mode === 'duel') { mp.ws.send(JSON.stringify({ t: 'matchup', duel: true, extreme: !!mp.duelExtreme, arena: Math.floor(Math.random() * 2) })); return; }
     if (mp.mode === 'draft') { mp.ws.send(JSON.stringify({ t: 'matchup', draft: true, extreme: !!mp.draftExtreme, arena: Math.floor(Math.random() * 2) })); return; }
     if (mp.mode === 'fvf' || mp.fvfMode) { mp.ws.send(JSON.stringify({ t: 'matchup', fvf: true, arena: Math.floor(Math.random() * 2) })); return; }
     if (same && mu && !mu.fvf) { a = mu.a; b = mu.b; } else { const p = []; for (let i = 0; i < Sim.BOSS_IDX; i++) if (Sim.isFree(i)) p.push(i); a = p[Math.floor(Math.random() * p.length)]; do { b = p[Math.floor(Math.random() * p.length)]; } while (b === a); }
@@ -1211,12 +1246,17 @@
     }
     mpPendingBoot = null;
     if (room.matchup && room.round !== mp.round) {
-      mp.round = room.round; if (!draftResultLock) $('resultModal').classList.remove('show');
+      mp.round = room.round; if (!draftResultLock && !duelResultLock) $('resultModal').classList.remove('show');
       const mm = room.matchup;
       document.body.classList.toggle('fvfmode', !!mm.fvf);
       document.body.classList.toggle('draftmode', !!mm.draft);
-      if (isHost()) { mp.fvfMode = !!mm.fvf; mp.mode = mm.draft ? 'draft' : mm.fvf ? 'fvf' : 'bet'; if (mm.draft) mp.draftExtreme = !!mm.extreme; }
-      if (mm.draft) {
+      document.body.classList.toggle('in-duel', !!mm.duel);
+      if (isHost()) { mp.fvfMode = !!mm.fvf; mp.mode = mm.duel ? 'duel' : mm.draft ? 'draft' : mm.fvf ? 'fvf' : 'bet'; if (mm.draft) mp.draftExtreme = !!mm.extreme; if (mm.duel) mp.duelExtreme = !!mm.extreme; }
+      if (mm.duel) {
+        mu = { duel: true, extreme: !!mm.extreme, arena: mm.arena, round: room.round, pick: -1 };
+        $('arenaLine').innerHTML = '🛠️ Build-a-Brawler Duel' + (mm.extreme ? ' ⚡ EXTREME (200 pts)' : '') + ' · ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
+        if (!duelResultLock && (!match || match.phase === 'over' || resolved)) { match = null; show('betScreen'); }
+      } else if (mm.draft) {
         mu = { draft: true, extreme: !!mm.extreme, arena: mm.arena, round: room.round, pick: -1 };
         $('arenaLine').innerHTML = '⚔️ PvP Draft Tournament' + (mm.extreme ? ' ⚡ EXTREME' : '') + ' · ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
         if (!draftResultLock && (!match || match.phase === 'over' || resolved)) { match = null; show('betScreen'); }
@@ -1238,13 +1278,24 @@
       $('arenaLine').innerHTML = '⚔️ PvP Draft Tournament' + (mu.extreme ? ' ⚡ EXTREME' : '') + ' · ' + Art.ARENAS[room.matchup.arena].name;
     }
     if (room.phase === 'fighting' && room.fight && room.fight.id !== mp.fightId) startMpFight(room);
+    if (room.matchup && room.matchup.duel && mu && mu.duel) {
+      mu.extreme = !!room.matchup.extreme;
+      if (isHost()) mp.duelExtreme = mu.extreme;
+      $('arenaLine').innerHTML = '🛠️ Build-a-Brawler Duel' + (mu.extreme ? ' ⚡ EXTREME (200 pts)' : '') + ' · ' + Art.ARENAS[room.matchup.arena].name;
+    }
     if (room.phase === 'done' && room.fight && room.fight.draft && room.fight.id !== mp.fightId && !draftResultLock) restoreDraftResult(room);
+    if (room.phase === 'duel_done' && room.duel && !duelResultLock && !match) restoreDuelResult(room);
     if (room.fight && match && bet && bet.fightId === room.fight.id) mpFightSync = room.fight;
     renderBet(); renderRoom(); if ($('resultModal').classList.contains('show')) renderMpResult();
   }
   function startMpFight(room) {
     const me = meP(), f = room.fight; mp.fightId = f.id;
     let b;
+    if (f.duel) {
+      const defs = f.duel.sides.map((sd) => DU.buildDuelDef(sd.build, sd.nick, !!f.duel.extreme));
+      startFight({ a: -1, b: -1, defs, duel: f.duel, arena: f.duel.arena, pick: -1, type: 'watch', stake: 0, odds: 0, seed: f.seed, mp: room.code, fightId: f.id, watch: true });
+      return;
+    }
     if (f.draft) {
       const sides = f.draft.sides.map((sd) => D.reconstructSide(sd, !!f.draft.extreme));
       startFight({ a: -1, b: -1, draft: { extreme: !!f.draft.extreme, sides }, arena: f.draft.arena, pick: -1, type: 'watch', stake: 0, odds: 0, seed: f.seed, mp: room.code, fightId: f.id, watch: true });
@@ -1276,10 +1327,18 @@
   function renderRoom() {
     const on = !!(mp && mp.room);
     document.body.classList.toggle('inroom', on);
-    if (!on) { document.body.classList.remove('fvfmode', 'draftmode', 'draftfight', 'draftextreme'); return; }
+    if (!on) { document.body.classList.remove('fvfmode', 'draftmode', 'draftfight', 'draftextreme', 'in-duel'); return; }
     const r = mp.room, me = meP();
     $('roomCode').textContent = r.code; $('roomLink').textContent = shareLink(r.code).replace(/^https?:\/\//, '');
     const nm = (i) => R[i === 0 ? mu.a : mu.b].name.split(' ')[0];
+    const duelStat = (p) => {
+      if (!r.duel || r.phase === 'duel_wait') return '🛠️ in lobby';
+      const dp = (r.duel.players || []).find((x) => x.pid === p.pid);
+      if (!dp) return '👀 spectating';
+      if (r.phase === 'duel_build') return dp.ready ? '✅ ready (R' + r.duel.round + ')' : '🛠️ building R' + r.duel.round;
+      if (r.phase === 'duel_done') return '🏁 series done';
+      return '⚔️ fighting R' + r.duel.round;
+    };
     const draftStat = (p) => {
       if (!r.draft || r.phase === 'draft_wait') return '⚔️ in lobby';
       const pr = (r.draft.progress || []).find((x) => x.pid === p.pid);
@@ -1288,17 +1347,17 @@
       return p.result ? '🏁 done' : '⚔️ fighting';
     };
     $('roomPlayers').innerHTML = r.players.map((p) => '<div class="rp' + (p.pid === myPid ? ' me' : '') + '"><span>' + (p.connected ? '🟢' : '⚪') + ' <b>' + esc(p.nick) + '</b>' + (p.pid === r.host ? ' 👑' : '') + (p.pid === myPid ? ' (you)' : '') + '</span><span>' +
-      (!p.connected ? 'disconnected' : r.matchup && r.matchup.draft ? draftStat(p) : r.matchup && r.matchup.fvf ? (p.result ? '🏁 done' : p.bet ? (p.bet.watch ? '👀 watching' : '🥊 fighter ready') : r.phase === 'betting' ? '🤔 choosing…' : '') : p.result ? (p.result.won ? '✅ won ' + p.result.payout : (p.bet && p.bet.watch ? '👀 watched' : '❌ lost')) : p.bet ? (p.bet.watch ? '👀 watching' : '🔒 ' + p.bet.stake + ' on ' + (mu ? nm(p.bet.pick) : '?') + ' @ ' + Number(p.bet.odds).toFixed(2)) : r.phase === 'betting' ? '🤔 choosing…' : '') + '</span></div>').join('') +
+      (!p.connected ? 'disconnected' : r.matchup && r.matchup.duel ? duelStat(p) : r.matchup && r.matchup.draft ? draftStat(p) : r.matchup && r.matchup.fvf ? (p.result ? '🏁 done' : p.bet ? (p.bet.watch ? '👀 watching' : '🥊 fighter ready') : r.phase === 'betting' ? '🤔 choosing…' : '') : p.result ? (p.result.won ? '✅ won ' + p.result.payout : (p.bet && p.bet.watch ? '👀 watched' : '❌ lost')) : p.bet ? (p.bet.watch ? '👀 watching' : '🔒 ' + p.bet.stake + ' on ' + (mu ? nm(p.bet.pick) : '?') + ' @ ' + Number(p.bet.odds).toFixed(2)) : r.phase === 'betting' ? '🤔 choosing…' : '') + '</span></div>').join('') +
       (r.players.length < 2 ? '<div class="rp wait">Waiting for a friend… share the code or link!</div>' : '');
     const locked = me && me.bet;
     $('fightBtn').textContent = locked ? (r.phase === 'betting' ? '🔒 LOCKED · waiting…' : 'FIGHT ON!') : 'LOCK BET';
     $('watchBtn').style.display = r.phase === 'betting' ? '' : 'none';
     $('watchBtn').textContent = locked ? '↩ Change my bet' : '👀 Just watch';
     if (locked) $('fightBtn').disabled = true;
-    const fv = !!(r.matchup && r.matchup.fvf), dr = !!(r.matchup && r.matchup.draft);
+    const fv = !!(r.matchup && r.matchup.fvf), dr = !!(r.matchup && r.matchup.draft), du = !!(r.matchup && r.matchup.duel);
     $('rbMode').innerHTML = isHost()
-      ? '<button class="smallbtn' + (!fv && !dr ? ' on' : '') + '" data-mode="bet">💰 Bet</button><button class="smallbtn' + (fv ? ' on' : '') + '" data-mode="fvf">🥊 FvF</button><button class="smallbtn' + (dr ? ' on' : '') + '" data-mode="draft">⚔️ Draft</button>'
-      : '<div class="cnote">' + (dr ? ('⚔️ PvP Draft Tournament' + (r.matchup.extreme ? ' ⚡ EXTREME' : '')) : fv ? '🥊 Fighter vs Fighter round. Bring your fighter!' : '💰 Betting round') + '</div>';
+      ? '<button class="smallbtn' + (!fv && !dr && !du ? ' on' : '') + '" data-mode="bet">💰 Bet</button><button class="smallbtn' + (fv ? ' on' : '') + '" data-mode="fvf">🥊 FvF</button><button class="smallbtn' + (dr ? ' on' : '') + '" data-mode="draft">⚔️ Draft</button><button class="smallbtn' + (du ? ' on' : '') + '" data-mode="duel">🛠️ Duel</button>'
+      : '<div class="cnote">' + (du ? ('🛠️ Build-a-Brawler Duel' + (r.matchup.extreme ? ' ⚡ EXTREME' : '')) : dr ? ('⚔️ PvP Draft Tournament' + (r.matchup.extreme ? ' ⚡ EXTREME' : '')) : fv ? '🥊 Fighter vs Fighter round. Bring your fighter!' : '💰 Betting round') + '</div>';
     $('rbMode').querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { if (r.phase === 'fighting') return; mp.mode = b.dataset.mode; mp.fvfMode = mp.mode === 'fvf'; hostPickMatchup(false); }; });
     renderChat();
   }
@@ -1317,13 +1376,19 @@
     if (!b.watch && save.bet && save.bet.fightId === b.fightId) res = settle(save.bet, rec);
     else if (!b.watch && save.lastMpSettled === b.fightId) res = save.lastMpRes || res;
     if (!b.watch) { save.lastMpSettled = b.fightId; save.lastMpRes = res; persist(); }
-    if (mp && mp.ws && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'result', fightId: b.fightId, winner: rec.w, won: res.won, payout: res.payout, coins: save.coins }));
+    const lastLog = match.roundLog[match.roundLog.length - 1] || {};
+    const hpPcts = [Math.round(Math.max(0, match.f[0].hp) / match.f[0].maxHp * 100), Math.round(Math.max(0, match.f[1].hp) / match.f[1].maxHp * 100)];
+    if (mp && mp.ws && mp.ws.readyState === 1) mp.ws.send(JSON.stringify({ t: 'result', fightId: b.fightId, winner: rec.w, won: res.won, payout: res.payout, coins: save.coins, how: lastLog.how || 'ko', hp: hpPcts }));
     if (b.fvf) {
       const mi = b.fvf.findIndex((x) => x.pid === myPid);
       if (mi >= 0 && save.lastFvf !== b.fightId) { const o = b.fvf[1 - mi].nick, rr = save.fvfRec[o] || (save.fvfRec[o] = { w: 0, l: 0 }); if (rec.w === mi) rr.w++; else rr.l++; save.lastFvf = b.fightId; persist(); }
     }
     const mEl = $('resMoney');
-    if (b.draft) {
+    if (b.duel) {
+      renderDuelResult(b, match, rec.w);
+      duelResultLock = b.fightId;
+      $('resultModal').classList.add('draftres');
+    } else if (b.draft) {
       renderDraftResult(b, match);
       draftResultLock = b.fightId;
       $('resultModal').classList.add('draftres');
@@ -1331,11 +1396,11 @@
       $('resTitle').textContent = match.f[rec.w].def.name + ' wins!';
       $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time')).join('<br>');
     }
-    if (b.draft) { /* handled above; wallet untouched */ }
+    if (b.draft || b.duel) { /* handled above; wallet untouched */ }
     else if (b.fvf) { const mi = b.fvf.findIndex((x) => x.pid === myPid); mEl.textContent = '🏆 Bragging rights to ' + b.fvf[rec.w].nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : ''); mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose'); }
     else if (b.watch) { mEl.textContent = 'You watched this one'; mEl.className = 'res-money'; }
     else if (res.won) { mEl.textContent = '+' + res.payout + ' coins!'; mEl.className = 'res-money win'; } else { mEl.textContent = 'Unlucky! −' + b.stake + ' coins'; mEl.className = 'res-money lose'; }
-    if (!b.draft) { $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
+    if (!b.draft && !b.duel) { $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
     window.__BB_last = { bet: b, winner: rec.w, rec, payout: res.payout, coinsAfter: save.coins, mp: true, fightId: b.fightId }; }
     renderMpResult(); $('resultModal').classList.add('show');
   }
@@ -1344,6 +1409,16 @@
     $('mpResults').style.display = on ? '' : 'none'; $('rematchBtn').style.display = on && isHost() ? '' : 'none';
     if (!on) { $('nextBtn').disabled = false; return; }
     const r = mp.room;
+    if (bet.duel) {
+      $('rematchBtn').style.display = 'none';
+      const d = r.duel;
+      const done = d && (r.phase === 'duel_done' || d.scores[0] >= 3 || d.scores[1] >= 3);
+      if (done) renderDuelFinalModal(r);
+      $('mpResults').innerHTML = fvfRecordHtml();
+      $('nextBtn').textContent = done ? 'Continue ▶' : 'Next Round (Edit Build) ▶';
+      $('nextBtn').disabled = false;
+      return;
+    }
     if (bet.draft) { $('rematchBtn').style.display = 'none'; $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = 'Continue ▶'; $('nextBtn').disabled = false; return; }
     if (bet.fvf) { $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = isHost() ? 'Next round' : 'Waiting for host…'; $('nextBtn').disabled = !isHost(); return; }
     $('mpResults').innerHTML = r.players.map((p) => '<div class="rp"><b>' + esc(p.nick) + (p.pid === myPid ? ' (you)' : '') + '</b><span>' + (p.result ? (p.bet && p.bet.watch ? '👀 watched' : p.result.won ? '✅ +' + p.result.payout + ' coins' : '❌ lost ' + (p.bet ? p.bet.stake : '')) : p.connected ? '⏳ watching the end…' : '⚪ away') + '</span></div>').join('');
@@ -1526,6 +1601,348 @@
 
   // ---------- v0.9.0 PvP Draft Tournament UI ----------
   let draftCacheKey = '', draftOfferDefs = [];
+  // ---------- v0.9.2 Build-a-Brawler Duel UI & sticky Best-of-5 result ----------
+  let duelLocal = { key: null, tab: 'stats', build: null, sigHolder: null };
+
+  function duelBuildSummary(b) {
+    if (!b) return '';
+    const stObj = C.STYLES.find((x) => x.k === b.style) || C.STYLES[0];
+    const wp = b.weapon && C.WEAPON[b.weapon] ? C.WEAPON[b.weapon].name : 'Bare hands';
+    const q = DU.QUIRK_MAP[b.quirk] || DU.QUIRK_MAP.none;
+    const st = b.stats || {};
+    return '<b>' + esc(b.name || 'Brawler') + '</b>' +
+      '<div>' + esc(stObj.n) + ' · ' + esc(wp) + '</div>' +
+      '<div>' + q.icon + ' ' + esc(q.name) + '</div>' +
+      '<div>💥' + (st.power || 0) + ' ⚡' + (st.speed || 0) + ' 🛡' + (st.defence || 0) + ' ❤️' + (st.hp || 0) + ' ✨' + (st.special || 0) + '</div>' +
+      (b.sig ? '<div>🌟 ' + esc(b.sig.name) + '</div>' : '');
+  }
+
+  function renderDuelResult(b, m, w) {
+    const [s0, s1] = b.duel.sides;
+    const nextScores = b.duel.scores.slice();
+    nextScores[w]++;
+    const seriesOver = nextScores[w] >= 3;
+    const last = m.roundLog[m.roundLog.length - 1] || { how: 'ko' };
+    $('resTitle').textContent = seriesOver
+      ? ('🏆 ' + b.duel.sides[w].nick + ' WINS THE DUEL ' + nextScores[0] + '–' + nextScores[1] + '!')
+      : ('Round ' + b.duel.round + ': ' + b.duel.sides[w].nick + ' wins!');
+    $('resRounds').innerHTML = '<div><b>Series score: ' + esc(s0.nick) + ' ' + nextScores[0] + ' – ' + nextScores[1] + ' ' + esc(s1.nick) + '</b> (Best of 5)</div>' +
+      '<div style="margin-top:4px">' + esc(m.f[w].def.name) + (last.how === 'ko' ? ' won by K.O.!' : ' won on time!') + '</div>' +
+      (!seriesOver ? '<div class="resnote">Between rounds: shift up to 10 pts · ' + esc(b.duel.sides[1 - w].nick) + ' gets +10 bonus pts!' + (b.duel.round === 2 ? ' · Next: Craft your Round 3 Signature Move!' : '') + '</div>' : '');
+    const mi = b.duel.sides.findIndex((x) => x.pid === myPid);
+    const mEl = $('resMoney');
+    mEl.textContent = seriesOver
+      ? ('👑 ' + b.duel.sides[w].nick + ' takes the Best-of-5 crown!' + (mi < 0 ? '' : w === mi ? ' (That\'s you!)' : ''))
+      : (mi < 0 ? 'Bragging rights round' : w === mi ? '✅ You took Round ' + b.duel.round + '!' : '🎁 You lost Round ' + b.duel.round + ' (+10 bonus pts next!)');
+    mEl.className = 'res-money' + (mi < 0 ? '' : w === mi ? ' win' : ' lose');
+    $('resBal').textContent = 'Wallet untouched (' + save.coins + ' coins)';
+    window.__BB_last = { bet: b, winner: w, duel: true, scores: nextScores, coinsAfter: save.coins, fightId: b.fightId };
+  }
+
+  function renderDuelFinalModal(room) {
+    const d = room.duel; if (!d) return;
+    const [p0, p1] = d.players;
+    const wSide = d.winnerSide >= 0 ? d.winnerSide : (d.scores[0] >= d.scores[1] ? 0 : 1);
+    const wNick = d.players[wSide] ? d.players[wSide].nick : 'Winner';
+    $('resTitle').textContent = '🏆 ' + wNick + ' wins the Duel ' + d.scores[0] + '–' + d.scores[1] + '!';
+    const rows = (d.history || []).map((h) => '<div class="dr-row"><span>R' + h.round + ': ' + esc(h.names[0]) + ' vs ' + esc(h.names[1]) + '</span><span>🏆 ' + esc(h.nicks[h.winner]) + ' (' + esc(h.how) + ')</span></div>').join('');
+    const fb = d.finalBuilds || d.lastBuilds || {};
+    const bHtml = (p0 && p1)
+      ? '<div class="dr-builds"><div class="dr-bcard"><b>' + esc(p0.nick) + ' (Final)</b>' + duelBuildSummary(fb[p0.pid]) + '</div><div class="dr-bcard"><b>' + esc(p1.nick) + ' (Final)</b>' + duelBuildSummary(fb[p1.pid]) + '</div></div>'
+      : '';
+    $('resRounds').innerHTML = '<div class="duel-recap">' + rows + bHtml + '</div><div class="resnote">Tap Continue when you\'re ready. Bragging rights only — wallet untouched.</div>';
+    const mi = d.players.findIndex((x) => x.pid === myPid);
+    const mEl = $('resMoney');
+    mEl.textContent = '👑 Best-of-5 Champion: ' + wNick + (mi < 0 ? '' : wSide === mi ? ' (You!)' : '');
+    mEl.className = 'res-money' + (mi < 0 ? '' : wSide === mi ? ' win' : ' lose');
+    $('resBal').textContent = 'Wallet untouched (' + save.coins + ' coins)';
+  }
+
+  function restoreDuelResult(room) {
+    if (!room || !room.duel) return;
+    bet = { duel: true, mp: room.code, watch: true };
+    duelResultLock = 'done-' + room.round;
+    renderDuelFinalModal(room);
+    $('resultModal').classList.add('draftres');
+    $('resultModal').classList.add('show');
+    renderMpResult();
+  }
+
+  function duelResultDismiss() {
+    duelResultLock = null;
+    $('resultModal').classList.remove('draftres');
+    $('resultModal').classList.remove('show');
+    match = null; bet = null;
+    show('betScreen'); renderBet(); renderRoom();
+  }
+
+  function ensureDuelLocal(r) {
+    const d = r.duel;
+    const key = r.round + ':' + d.round + ':' + (d.extreme ? 1 : 0);
+    if (duelLocal.key === key && duelLocal.build) return duelLocal;
+    let base = d.youBuild ? JSON.parse(JSON.stringify(d.youBuild))
+      : (d.lastBuilds && d.lastBuilds[myPid] ? JSON.parse(JSON.stringify(d.lastBuilds[myPid])) : DU.defaultBuild(meP() ? meP().nick : 'Player', !!d.extreme));
+    base = DU.cleanBuild(base, (d.players.find((x) => x.pid === myPid) || {}).budget || (d.extreme ? 200 : 100), null, false);
+    const sigHolder = {
+      sigs: base.sig ? [JSON.parse(JSON.stringify(base.sig))] : [],
+      forge: { mode: 'new' },
+      forgeDraft: {
+        slot: 0,
+        g: base.sig ? JSON.parse(JSON.stringify(base.sig)) : C.newSigDraft({ sigs: [] }),
+        re: false,
+        named: !!(base.sig && base.sig.name),
+      },
+    };
+    duelLocal = { key, tab: d.round === 3 && !base.sig ? 'sig' : 'stats', build: base, sigHolder };
+    return duelLocal;
+  }
+
+  function renderDuel() {
+    const UF = window.BBUF;
+    const el = $('duelPanel'); if (!el) return;
+    if (!mp || !mp.room || !mp.room.duel) { el.classList.remove('show'); return; }
+    el.classList.add('show');
+    const r = mp.room, d = r.duel;
+
+    if (r.phase === 'duel_wait' || r.phase === 'duel_done') {
+      const onCount = r.players.filter((p) => p.connected).length;
+      const doneBanner = r.phase === 'duel_done'
+        ? '<div class="duel-bonus">🏆 Last Duel finished ' + d.scores[0] + '–' + d.scores[1] + '! Ready for a fresh Best-of-5?</div>' : '';
+      el.innerHTML =
+        '<div class="duel-head"><b>🛠️ Build-a-Brawler Duel</b><span class="duel-score">Best of 5</span></div>' +
+        doneBanner +
+        '<div class="cnote" style="margin-bottom:8px">Build 1 custom fighter with <b>' + (d.extreme ? '200' : '100') + ' uncapped points</b>, any style (free), any weapon (Common 8 / Rare 16 / Legendary 24), 1 silly quirk, full Ultimate tactics &amp; Round 3 Signature Move. No coins staked!</div>' +
+        '<label class="dext-toggle"><input type="checkbox" id="duelExtChk"' + (d.extreme ? ' checked' : '') + (isHost() && r.phase === 'duel_wait' ? '' : ' disabled') + '><span>⚡ <b>Extreme Mode</b> (200 build pts &amp; wild scaling)</span></label>' +
+        (isHost()
+          ? '<button class="bigbtn" id="duelStartBtn"' + (onCount < 2 ? ' disabled' : '') + '>' + (onCount < 2 ? 'Waiting for 2nd player…' : (r.phase === 'duel_done' ? '🔁 START NEW DUEL' : '⚔️ START DUEL (BEST OF 5)')) + '</button>'
+          : '<div class="cnote center" style="margin-top:8px">Waiting for host to start the Duel…</div>');
+      const chk = $('duelExtChk');
+      if (chk && isHost() && r.phase === 'duel_wait') chk.onchange = () => mpSend({ t: 'duel_opts', extreme: chk.checked });
+      const sb = $('duelStartBtn');
+      if (sb) sb.onclick = () => mpSend({ t: 'duel_start' });
+      return;
+    }
+
+    if (r.phase === 'fighting') {
+      el.innerHTML = '<div class="duel-head"><b>⚔️ Round ' + d.round + ' in progress!</b><span class="duel-score">' + d.scores[0] + ' – ' + d.scores[1] + '</span></div>';
+      return;
+    }
+
+    const myInfo = (d.players || []).find((x) => x.pid === myPid);
+    const oppInfo = (d.players || []).find((x) => x.pid !== myPid);
+    if (!myInfo) {
+      el.innerHTML = '<div class="duel-head"><b>👀 Spectating Duel R' + d.round + '</b><span class="duel-score">' + d.scores[0] + ' – ' + d.scores[1] + '</span></div><div class="cnote">Players are building their fighters…</div>';
+      return;
+    }
+
+    const st = ensureDuelLocal(r);
+    const b = st.build;
+    const budget = myInfo.budget;
+    const prevMine = d.round > 1 && d.lastBuilds ? d.lastBuilds[myPid] : null;
+    const prevOpp = d.round > 1 && d.lastBuilds && oppInfo ? d.lastBuilds[oppInfo.pid] : null;
+    const spent = DU.spentPoints(b);
+    const left = budget - spent;
+    const shift = prevMine ? DU.shiftUsed(prevMine, b) : 0;
+    const needSig = d.round >= 3 && (!b.sig || !String(b.sig.name || '').trim());
+    const val = DU.validateBuild(b, budget, prevMine, d.round >= 3);
+    const isReady = !!myInfo.ready;
+
+    let h = '<div class="duel-head"><b>🛠️ Round ' + d.round + ' / 5' + (d.extreme ? ' ⚡' : '') + '</b><span class="duel-score">' +
+      esc(d.players[0].nick) + ' ' + d.scores[0] + ' – ' + d.scores[1] + ' ' + esc(d.players[1].nick) + '</span></div>';
+
+    if (d.round > 1 && d.lastLoser === myPid) {
+      h += '<div class="duel-bonus">🎁 You lost Round ' + (d.round - 1) + ' — +10 Bonus Points added! (Budget: ' + budget + ' pts)</div>';
+    }
+    if (d.round === 3 && needSig) {
+      h += '<div class="duel-bonus" style="background:linear-gradient(#70254a,#4a1632);border-color:#ff7ab6">🌟 Round 3 Unlocked! Open the <b>🌟 Sig</b> tab to forge your Signature Move!</div>';
+    }
+
+    h += '<div class="duel-pts"><span class="bigpts' + (left < 0 ? ' over' : '') + '">Pts left: ' + left + ' / ' + budget + '</span>' +
+      (prevMine ? '<span class="subpts' + (shift > DU.SHIFT_LIMIT ? ' over' : '') + '">Shift: ' + shift + ' / ' + DU.SHIFT_LIMIT + '</span>' : '<span class="subpts">Uncapped · Dump all allowed!</span>') +
+      '</div>';
+
+    if (d.round === 1 || !prevOpp) {
+      h += '<div class="duel-spy"><b>🕵️ Opponent Build: HIDDEN (Round 1)</b><div class="spy-row">Both builds are revealed once Round 1 begins.</div></div>';
+    } else {
+      h += '<div class="duel-spy"><b>🕵️ ' + esc(oppInfo.nick) + '\'s Round ' + (d.round - 1) + ' Build</b><div class="spy-row">' +
+        duelBuildSummary(prevOpp) + '<div style="opacity:.75;margin-top:3px">Any changes they make now stay hidden until Round ' + d.round + ' starts.</div></div></div>';
+    }
+
+    const stObj = C.STYLES.find((x) => x.k === b.style) || C.STYLES[0];
+    const qObj = DU.QUIRK_MAP[b.quirk] || DU.QUIRK_MAP.none;
+    const wpObj = b.weapon && C.WEAPON[b.weapon];
+    h += '<div class="duel-prev"><canvas id="duelPrevCv" width="152" height="152"></canvas><div class="dpmeta">' +
+      '<input id="duelName" maxlength="16" value="' + esc(b.name) + '" placeholder="Fighter name"' + (isReady ? ' disabled' : '') + '>' +
+      '<div class="dpsub">' + esc(stObj.n) + ' · ' + esc(wpObj ? wpObj.name : 'No weapon') + ' · ' + qObj.icon + ' ' + esc(qObj.name) + '</div>' +
+      '</div></div>';
+
+    const tabs = [
+      ['stats', '📊 Stats'],
+      ['gear', '⚔️ Style & Gear'],
+      ['quirk', '🤪 Quirk'],
+      ['tactics', '🧠 Tactics'],
+      ['look', '🎨 Look'],
+      ['sig', d.round >= 3 ? (b.sig ? '🌟 Sig ✅' : '🌟 Sig (!)') : '🔒 Sig (R3)'],
+    ];
+    h += '<div class="duel-tabs">' + tabs.map(([id, lab]) =>
+      '<button type="button" data-dtab="' + id + '" class="' + (st.tab === id ? 'on' : '') + (id === 'sig' && needSig ? ' req' : '') + '">' + lab + '</button>'
+    ).join('') + '</div>';
+
+    if (st.tab === 'stats') {
+      const slist = [
+        ['power', '💥 Power'], ['speed', '⚡ Speed'], ['defence', '🛡 Defence'], ['hp', '❤️ HP'], ['special', '✨ Special'],
+      ];
+      h += slist.map(([k, lab]) => {
+        const v = b.stats[k] || 0;
+        return '<div class="duel-stat"><div class="sn">' + lab + ' <small data-dsval="' + k + '">' + v + '</small></div>' +
+          '<div class="sbtns">' +
+          '<button type="button" data-ds="' + k + ':-10"' + (isReady || v < 1 ? ' disabled' : '') + '>−10</button>' +
+          '<button type="button" data-ds="' + k + ':-1"' + (isReady || v < 1 ? ' disabled' : '') + '>−1</button>' +
+          '<button type="button" class="plus" data-ds="' + k + ':1"' + (isReady || left < 1 ? ' disabled' : '') + '>+1</button>' +
+          '<button type="button" class="plus" data-ds="' + k + ':10"' + (isReady || left < 1 ? ' disabled' : '') + '>+10</button>' +
+          '<button type="button" class="dump" data-dsdump="' + k + '"' + (isReady || left < 1 ? ' disabled' : '') + '>ALL</button>' +
+          '</div></div>';
+      }).join('');
+      if (!prevMine) {
+        h += '<div style="display:flex;gap:6px;margin-top:4px"><button type="button" class="smallbtn" id="duelBalBtn"' + (isReady ? ' disabled' : '') + '>⚖️ Even Split</button><button type="button" class="smallbtn" id="duelZeroBtn"' + (isReady ? ' disabled' : '') + '>🧹 Zero Stats</button></div>';
+      }
+    } else if (st.tab === 'gear') {
+      const styles = C.STYLES.filter((x) => !x.legacy);
+      h += '<label class="clab">Fighting Style (all free · 0 pts)</label><div class="chiprow">' +
+        styles.map((x) => '<button type="button" class="chip' + (b.style === x.k ? ' sel' : '') + '" data-dstyle="' + x.k + '"' + (isReady ? ' disabled' : '') + '>' + esc(x.n) + '</button>').join('') + '</div>';
+      h += '<label class="clab" style="margin-top:8px">Weapon (Common 8 · Rare 16 · Legendary 24 pts)</label><div class="duel-wlist">' +
+        '<button type="button" class="duel-wcard' + (!b.weapon ? ' on' : '') + '" data-dwp=""' + (isReady ? ' disabled' : '') + '><div class="wn">✊ Bare Hands</div><div class="wc">0 pts</div></button>' +
+        C.WEAPONS.map((w) => '<button type="button" class="duel-wcard' + (b.weapon === w.id ? ' on' : '') + '" data-dwp="' + w.id + '"' + (isReady ? ' disabled' : '') + '>' +
+          '<div class="wn"><span class="wt ' + w.r + '">' + w.r + '</span>' + esc(w.name) + '</div><div class="wc">' + DU.weaponCost(w.id) + ' pts</div></button>').join('') + '</div>';
+    } else if (st.tab === 'quirk') {
+      h += '<div class="duel-qgrid">' + DU.QUIRKS.map((q) =>
+        '<button type="button" class="duel-qcard' + (b.quirk === q.id ? ' on' : '') + '" data-dqrk="' + q.id + '"' + (isReady ? ' disabled' : '') + '>' +
+        '<div class="qh"><span>' + q.icon + ' ' + esc(q.name) + '</span><span class="qc">' + q.cost + ' pts</span></div>' +
+        '<div class="qd">' + esc(q.desc) + '</div></button>'
+      ).join('') + '</div>';
+    } else if (st.tab === 'tactics') {
+      h += '<label class="clab">Stance</label><div class="chiprow">' +
+        Object.keys(UF.STANCES).map((k) => { const x = UF.STANCES[k]; return '<button type="button" class="chip' + (b.stance === k ? ' sel' : '') + '" data-duf="stance:' + k + '"' + (isReady ? ' disabled' : '') + '>' + x.icon + ' ' + esc(x.n) + '</button>'; }).join('') + '</div>' +
+        '<div class="cnote">' + esc((UF.STANCES[b.stance] || {}).d || '') + '</div>';
+      h += '<label class="clab">Personality</label><div class="chiprow">' +
+        Object.keys(UF.PERS).map((k) => { const x = UF.PERS[k]; return '<button type="button" class="chip' + (b.pers === k ? ' sel' : '') + '" data-duf="pers:' + k + '"' + (isReady ? ' disabled' : '') + '>' + x.icon + ' ' + esc(x.n) + '</button>'; }).join('') + '</div>' +
+        '<div class="cnote">' + esc((UF.PERS[b.pers] || {}).d || '') + '</div>';
+      h += '<label class="clab">Pre-Fight Tactic</label><div class="chiprow">' +
+        Object.keys(UF.TACTICS).map((k) => { const x = UF.TACTICS[k]; return '<button type="button" class="chip' + (b.tactic === k ? ' sel' : '') + '" data-duf="tactic:' + k + '"' + (isReady ? ' disabled' : '') + '>' + x.icon + ' ' + esc(x.n) + '</button>'; }).join('') + '</div>' +
+        '<div class="cnote">' + esc((UF.TACTICS[b.tactic] || {}).d || '') + '</div>';
+      h += '<label class="clab">AI Sliders</label>' +
+        [['ag', 'Defensive ↔ Aggressive'], ['far', 'Close ↔ Keep Away'], ['risk', 'Safe ↔ Risky']].map(([k, lab]) =>
+          '<div class="ufslider"><span>' + lab + ' <b>' + b[k] + '%</b></span><input type="range" min="0" max="100" value="' + b[k] + '" data-dsl="' + k + '"' + (isReady ? ' disabled' : '') + '></div>'
+        ).join('');
+      h += '<label class="clab">Battle Plan (up to 4 IF / THEN rules)</label>' +
+        (b.rules || []).map((rl, i) =>
+          '<div class="rule-row"><select data-drif="' + i + '"' + (isReady ? ' disabled' : '') + '>' + UF.IFS.map((x) => '<option value="' + x[0] + '"' + (rl.if === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>' +
+          '<select data-drth="' + i + '"' + (isReady ? ' disabled' : '') + '>' + UF.THENS.map((x) => '<option value="' + x[0] + '"' + (rl.then === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select>' +
+          '<button type="button" class="smallbtn" data-drdel="' + i + '"' + (isReady ? ' disabled' : '') + '>✕</button></div>'
+        ).join('') +
+        ((b.rules || []).length < 4 ? '<button type="button" class="smallbtn wide" id="duelAddRule"' + (isReady ? ' disabled' : '') + '>+ Add IF/THEN Rule</button>' : '');
+    } else if (st.tab === 'look') {
+      const L = b.look || {};
+      const swRow = (k, list, cur) => '<div class="chiprow">' + list.map((col) => '<button type="button" class="sw' + (cur === col ? ' sel' : '') + '" data-dlk="' + k + ':' + col + '" style="background:' + col + '"' + (isReady ? ' disabled' : '') + '></button>').join('') + '</div>';
+      const chRow = (k, list, cur) => '<div class="chiprow">' + list.map((o) => '<button type="button" class="chip' + (cur === o[0] ? ' sel' : '') + '" data-dlk="' + k + ':' + o[0] + '"' + (isReady ? ' disabled' : '') + '>' + esc(o[1]) + '</button>').join('') + '</div>';
+      h += '<label class="clab">Skin</label>' + swRow('skin', C.SKINS, L.skin) +
+        '<label class="clab">Hair</label>' + chRow('hair', C.LOOK.hair, L.hair) + swRow('hairCol', C.HAIRS, L.hairCol) +
+        '<label class="clab">Face</label>' + chRow('face', C.LOOK.face, L.face) +
+        '<label class="clab">Top</label>' + chRow('top', C.LOOK.top, L.top) +
+        '<label class="clab">Bottom</label>' + chRow('bottom', C.LOOK.bottom, L.bottom) +
+        '<label class="clab">Main &amp; Accent Colours</label>' + swRow('main', C.COLOURS, L.main) + swRow('accent', C.COLOURS, L.accent) +
+        '<label class="clab">Accessories</label><div class="chiprow">' + C.LOOK.acc.map((a) => '<button type="button" class="chip' + (L.acc && L.acc[a[0]] ? ' sel' : '') + '" data-dacc="' + a[0] + '"' + (isReady ? ' disabled' : '') + '>' + esc(a[1]) + '</button>').join('') + '</div>';
+    } else if (st.tab === 'sig') {
+      if (d.round < 3) {
+        h += '<div class="cnote center" style="padding:14px 4px">🔒 Signature Move unlocks before <b>Round 3</b>! Both players forge a custom ultimate used from Round 3 onwards.</div>';
+      } else {
+        if (b.sig) {
+          h += '<div class="duel-bonus">🌟 Forged: <b>' + esc(b.sig.name) + '</b> (' + esc(b.sig.shape) + ' · ' + esc(b.sig.element) + ') — active from Round 3!</div>';
+        }
+        if (!st.sigHolder.forge) st.sigHolder.forge = { mode: 'new' };
+        if (!st.sigHolder.forgeDraft) {
+          st.sigHolder.forgeDraft = { slot: 0, g: b.sig ? JSON.parse(JSON.stringify(b.sig)) : C.newSigDraft({ sigs: [] }), re: false, named: !!(b.sig && b.sig.name) };
+        }
+        h += forgeHtml(st.sigHolder);
+      }
+    }
+
+    if (!val.ok) h += '<div class="customerr" style="display:block;margin-top:6px">⚠️ ' + esc(val.msg) + '</div>';
+    h += '<div class="duel-ready-row">' +
+      (isReady
+        ? '<button type="button" class="bigbtn" id="duelUnreadyBtn" style="background:linear-gradient(#52418a,#342761)">⏳ READY · Waiting for ' + esc(oppInfo ? oppInfo.nick : 'opponent') + ' (Tap to edit)</button>'
+        : '<button type="button" class="bigbtn" id="duelReadyBtn"' + (val.ok ? '' : ' disabled') + '>✅ READY — LOCK ROUND ' + d.round + '!</button>') +
+      '</div>';
+    if (isHost()) h += '<button type="button" class="skipbtn" id="duelCancelBtn">← Back to Duel Lobby</button>';
+
+    el.innerHTML = h;
+
+    const pcv = $('duelPrevCv');
+    if (pcv) {
+      const pctx = pcv.getContext('2d');
+      pctx.clearRect(0, 0, pcv.width, pcv.height);
+      const def = DU.buildDuelDef(b, '', !!d.extreme);
+      Art.drawFighter(pctx, def, Art.POSES.idle, 76, 136, 0.62 / ((def.look && def.look.height) || 1), 1, { alpha: 1, shadowY: 136, time: 0 });
+    }
+
+    const nmIn = $('duelName');
+    if (nmIn) nmIn.oninput = (e) => { b.name = e.target.value.replace(/[^\w '\-.!]/g, '').slice(0, 16); };
+    el.querySelectorAll('[data-dtab]').forEach((btn) => { btn.onclick = () => { st.tab = btn.dataset.dtab; renderDuel(); }; });
+    el.querySelectorAll('[data-ds]').forEach((btn) => {
+      btn.onclick = () => {
+        const [k, delta] = btn.dataset.ds.split(':');
+        const dlt = +delta;
+        const cur = b.stats[k] || 0;
+        const next = dlt > 0 ? cur + Math.min(dlt, Math.max(0, left)) : Math.max(0, cur + dlt);
+        b.stats[k] = next; renderDuel();
+      };
+    });
+    el.querySelectorAll('[data-dsdump]').forEach((btn) => {
+      btn.onclick = () => {
+        const k = btn.dataset.dsdump;
+        b.stats[k] = (b.stats[k] || 0) + Math.max(0, left);
+        renderDuel();
+      };
+    });
+    if ($('duelBalBtn')) $('duelBalBtn').onclick = () => {
+      const rem = Math.max(0, budget - DU.weaponCost(b.weapon) - DU.quirkCost(b.quirk));
+      const each = Math.floor(rem / 5); let ex = rem - each * 5;
+      ['power', 'speed', 'defence', 'hp', 'special'].forEach((k) => { b.stats[k] = each + (ex-- > 0 ? 1 : 0); });
+      renderDuel();
+    };
+    if ($('duelZeroBtn')) $('duelZeroBtn').onclick = () => {
+      ['power', 'speed', 'defence', 'hp', 'special'].forEach((k) => { b.stats[k] = 0; });
+      renderDuel();
+    };
+    el.querySelectorAll('[data-dstyle]').forEach((btn) => { btn.onclick = () => { b.style = btn.dataset.dstyle; renderDuel(); }; });
+    el.querySelectorAll('[data-dwp]').forEach((btn) => { btn.onclick = () => { b.weapon = btn.dataset.dwp; renderDuel(); }; });
+    el.querySelectorAll('[data-dqrk]').forEach((btn) => { btn.onclick = () => { b.quirk = btn.dataset.dqrk; renderDuel(); }; });
+    el.querySelectorAll('[data-duf]').forEach((btn) => { btn.onclick = () => { const [k, v] = btn.dataset.duf.split(':'); b[k] = v; renderDuel(); }; });
+    el.querySelectorAll('[data-dsl]').forEach((inp) => { inp.oninput = () => { b[inp.dataset.dsl] = +inp.value; renderDuel(); }; });
+    el.querySelectorAll('[data-drif]').forEach((sel) => { sel.onchange = () => { b.rules[+sel.dataset.drif].if = sel.value; renderDuel(); }; });
+    el.querySelectorAll('[data-drth]').forEach((sel) => { sel.onchange = () => { b.rules[+sel.dataset.drth].then = sel.value; renderDuel(); }; });
+    el.querySelectorAll('[data-drdel]').forEach((btn) => { btn.onclick = () => { b.rules.splice(+btn.dataset.drdel, 1); renderDuel(); }; });
+    if ($('duelAddRule')) $('duelAddRule').onclick = () => { b.rules.push({ if: UF.IFS[0][0], then: UF.THENS[0][0] }); renderDuel(); };
+    el.querySelectorAll('[data-dlk]').forEach((btn) => { btn.onclick = () => { const [k, v] = btn.dataset.dlk.split(':'); b.look[k] = v; renderDuel(); }; });
+    el.querySelectorAll('[data-dacc]').forEach((btn) => { btn.onclick = () => { const k = btn.dataset.dacc; b.look.acc = b.look.acc || {}; b.look.acc[k] = !b.look.acc[k]; renderDuel(); }; });
+
+    if (st.tab === 'sig' && d.round >= 3) {
+      bindForge(el, st.sigHolder, () => {
+        if (st.sigHolder.sigs && st.sigHolder.sigs[0]) {
+          b.sig = JSON.parse(JSON.stringify(st.sigHolder.sigs[0]));
+        }
+        renderDuel();
+      });
+    }
+
+    if ($('duelReadyBtn')) $('duelReadyBtn').onclick = () => {
+      if (!val.ok) return;
+      mpSend({ t: 'duel_ready', build: DU.cleanBuild(b, budget, prevMine, d.round >= 3) });
+    };
+    if ($('duelUnreadyBtn')) $('duelUnreadyBtn').onclick = () => mpSend({ t: 'duel_unready' });
+    if ($('duelCancelBtn')) $('duelCancelBtn').onclick = () => mpSend({ t: 'duel_cancel' });
+  }
+
   function renderDraft() {
     const el = $('draftPanel'); if (!el) return;
     if (!mp || !mp.room || !mp.room.draft) { el.innerHTML = ''; draftOfferDefs = []; return; }
