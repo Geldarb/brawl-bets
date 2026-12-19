@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=0.9.0">
+<link rel="stylesheet" href="style.css?v=0.9.1">
 </head>
 <body>
 <div id="app">
@@ -70,7 +70,7 @@
         <button id="statsBtn" class="navbtn">📊 Stats</button>
       </div>
       <div class="row-foot">
-        <span class="ver">v0.9.0</span>
+        <span class="ver">v0.9.1</span>
       </div>
       <div class="foot-note">Pretend coins only. Just for fun.</div>
     </div>
@@ -99,6 +99,8 @@
       <div class="spname right" id="spB"></div>
       <div class="emotepop" id="emotePop"></div>
       <div class="draftreveal" id="draftReveal"></div>
+      <div class="votebox" id="voteBox"></div>
+      <div class="relicpop" id="relicPop"></div>
     </div>
     <div class="emotebar" id="emoteBar"></div>
     <div class="fight-foot">
@@ -111,7 +113,7 @@
   <main id="mpScreen" class="screen">
     <div class="subhead"><button id="mpBack" class="smallbtn">← Back</button><b>Play with a friend</b><span></span></div>
     <div class="panel-scroll">
-      <div class="cnote center big">Watch the same fight live. Each of you bets your own coins. No accounts, just a nickname.</div>
+      <div class="cnote center big" id="mpLead">Watch the same fight live. Each of you bets your own coins. No accounts, just a nickname.</div>
       <label class="clab">Your nickname</label><input id="mpNick" class="cname" maxlength="14" placeholder="e.g. Brad">
       <button id="mpCreate" class="bigbtn">CREATE ROOM</button>
       <div class="ordiv">or join a friend</div>
@@ -174,12 +176,12 @@
   </div>
   <div class="toast" id="updToast">New version ready. Tap to update.</div>
 </div>
-<script src="js/audio.js?v=0.9.0"></script>
-<script src="js/sim.js?v=0.9.0"></script>
-<script src="js/art.js?v=0.9.0"></script>
-<script src="js/champ.js?v=0.9.0"></script>
-<script src="js/draft.js?v=0.9.0"></script>
-<script src="js/uf.js?v=0.9.0"></script>
-<script src="js/main.js?v=0.9.0"></script>
+<script src="js/audio.js?v=0.9.1"></script>
+<script src="js/sim.js?v=0.9.1"></script>
+<script src="js/art.js?v=0.9.1"></script>
+<script src="js/champ.js?v=0.9.1"></script>
+<script src="js/draft.js?v=0.9.1"></script>
+<script src="js/uf.js?v=0.9.1"></script>
+<script src="js/main.js?v=0.9.1"></script>
 </body>
 </html>

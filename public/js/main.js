@@ -1,7 +1,7 @@
 /* Brawl Bets v0.7 - UI, betting, shop, coins and the fight renderer loop. */
 (function () {
   'use strict';
-  const VERSION = '0.9.0';
+  const VERSION = '0.9.1';
   const Sim = window.BBSim, Art = window.BBArt, C = window.BBChamp, D = window.BBDraft;
   const R = Sim.ROSTER;
   const $ = (id) => document.getElementById(id);
@@ -308,11 +308,14 @@
   }
   window.addEventListener('resize', () => { if (match) resize(); });
 
+  // v0.9.1: draw vote after 3 minutes of fight time per bout. ?voteticks=N shortens it for automated tests only.
+  const VOTE_TICKS = (() => { const q = parseInt(new URLSearchParams(location.search).get('voteticks') || '', 10); return q >= 60 && q <= 180 * 60 ? q : 180 * 60; })();
   function startFight(b) { mpPendSpeed = null;
     bet = b; mpSteps = 0; mpLastCount = -1; mpFightSync = b.mp && mp && mp.room ? mp.room.fight : null;
-    match = b.draft ? Sim.createDraftMatch(b.draft.sides[0].defs, b.draft.sides[1].defs, b.seed, { extreme: !!b.draft.extreme }) : Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed);
+    match = b.draft ? Sim.createDraftMatch(b.draft.sides[0].defs, b.draft.sides[1].defs, b.seed, { extreme: !!b.draft.extreme, voteTicks: VOTE_TICKS }) : Sim.createMatch(b.defs ? b.defs[0] : b.a, b.defs ? b.defs[1] : b.b, b.seed);
     speed = 1; acc = 0; prev = snap(match); disp = [null, null]; fx = []; bubbles = []; markers = []; overT = 0; resolved = false; cam = null;
     document.body.classList.toggle('draftfight', !!b.draft);
+    $('voteBox').classList.remove('show'); $('relicPop').classList.remove('show'); if (!b.draft) $('resultModal').classList.remove('draftres');
     document.body.classList.toggle('draftextreme', !!(b.draft && b.draft.extreme));
     if (!b.draft) $('draftReveal').classList.remove('show');
     updateFF(); show('fightScreen'); resize();
@@ -321,8 +324,8 @@
     if (b.draft) {
       const [sA, sB] = b.draft.sides;
       $('dnickA').textContent = sA.nick; $('dnickB').textContent = sB.nick;
-      $('drelicsA').innerHTML = sA.relics.map((id) => '<span title="' + esc(D.RELIC_MAP[id].name + ': ' + D.RELIC_MAP[id].desc) + '">' + D.RELIC_MAP[id].icon + '</span>').join('');
-      $('drelicsB').innerHTML = sB.relics.map((id) => '<span title="' + esc(D.RELIC_MAP[id].name + ': ' + D.RELIC_MAP[id].desc) + '">' + D.RELIC_MAP[id].icon + '</span>').join('');
+      $('drelicsA').innerHTML = sA.relics.map((id) => '<button type="button" data-relic="' + id + '" data-owner="' + esc(sA.nick) + '" aria-label="' + esc(D.RELIC_MAP[id].name) + '">' + D.RELIC_MAP[id].icon + '</button>').join('');
+      $('drelicsB').innerHTML = sB.relics.map((id) => '<button type="button" data-relic="' + id + '" data-owner="' + esc(sB.nick) + '" aria-label="' + esc(D.RELIC_MAP[id].name) + '">' + D.RELIC_MAP[id].icon + '</button>').join('');
       $('dextBadge').textContent = b.draft.extreme ? '⚡ EXTREME' : '';
       const revCol = (sd) => '<div class="drev-col"><b>' + esc(sd.nick) + '</b>' + sd.specs.map((sp, i) => '<div class="drf">' + (i + 1) + '. ' + esc(sp.name) + ' · ' + esc(C.WEAPON[sp.weapon] ? C.WEAPON[sp.weapon].name : sp.styleName) + '</div>').join('') + '<div class="drrel">' + sd.relics.map((id) => '<span title="' + esc(D.RELIC_MAP[id].name) + '">' + D.RELIC_MAP[id].icon + ' ' + esc(D.RELIC_MAP[id].name) + '</span>').join('') + '</div></div>';
       $('draftReveal').innerHTML = '<div class="drev-head">' + (b.draft.extreme ? '⚡ EXTREME TEAMS REVEALED!' : '⚔️ BOTH TEAMS REVEALED!') + '</div><div class="drev-cols">' + revCol(sA) + revCol(sB) + '</div>';
@@ -365,13 +368,16 @@
   function handleEvents() {
     for (const e of match.events) {
       if (e.type === 'round') { Au.bell(); const fin = match.f[0].wins === 1 && match.f[1].wins === 1; announce(fin ? 'FINAL ROUND' : 'ROUND ' + e.round, 'round'); Snd.say(fin ? 'Final round' : 'Round ' + NUM_WORDS[e.round - 1].toLowerCase()); }
+      else if (e.type === 'vote') { announce('DRAW VOTE', 'round'); }
+      else if (e.type === 'voteEnd') { if (e.outcome === 'draw') { announce('DOUBLE DRAW!<br><small>both fighters out</small>', 'time'); feed('Bout ' + match.draft.bout + ': <b>called a draw</b> — both fighters eliminated.'); } else feed('Vote: <b>fight continues</b>!'); }
       else if (e.type === 'bout') {
         Au.bell();
         $('nameA').textContent = match.f[0].def.name; $('nameB').textContent = match.f[1].def.name;
         ['A', 'B'].forEach((L, i) => { const mg = !!match.f[i].def.magic; $('meter' + L).parentElement.classList.toggle('mana', mg); $('mlab' + L).textContent = mg ? 'MANA' : 'SUPER'; });
         if (e.nextSide !== undefined) { disp[e.nextSide] = null; hudTrail[e.nextSide] = 1; }
         announce('BOUT ' + e.bout, 'round');
-        if (e.bout > 1 && e.winnerSide !== undefined) feed('<b>' + esc(match.f[e.winnerSide].def.name) + '</b> stays in (' + e.stayHp + ' HP) vs <b>' + esc(e.nextName) + '</b>!');
+        if (e.draw) feed('Next up: <b>' + esc(e.names[0]) + '</b> vs <b>' + esc(e.names[1]) + '</b>!');
+        else if (e.bout > 1 && e.winnerSide !== undefined) feed('<b>' + esc(match.f[e.winnerSide].def.name) + '</b> stays in (' + e.stayHp + ' HP) vs <b>' + esc(e.nextName) + '</b>!');
       }
       else if (e.type === 'fight') { announce('FIGHT!', 'fight'); Snd.say('Fight!'); }
       else if (e.type === 'ko' || e.type === 'time' || e.type === 'decision') {
@@ -406,8 +412,9 @@
       const f = mpFightSync, target = mpTargetSteps(f), sp = mpSpeedNow(f);
       if (sp !== speed) { speed = sp; updateFF(); }
       if (target === 0) { const left = Math.ceil((f.startAt - srvNow()) / 1000); if (left !== mpLastCount && left > 0) { mpLastCount = left; announce('STARTS IN ' + left, 'round'); } } else if (bet && bet.draft) { $('draftReveal').classList.remove('show'); }
-      if (target - mpSteps > 180) { while (mpSteps < target - 2 && match.phase !== 'over') { Sim.step(match); mpSteps++; match.events.length = 0; } prev = snap(match); }
-      while (mpSteps < target && steps < 60 && match.phase !== 'over') { prev = snap(match); Sim.step(match); mpSteps++; steps++; handleEvents(); }
+      if (target - mpSteps > 180) { while (mpSteps < target - 2 && match.phase !== 'over' && !votePaused()) { Sim.step(match); mpSteps++; match.events.length = 0; } prev = snap(match); }
+      while (mpSteps < target && steps < 60 && match.phase !== 'over' && !votePaused()) { prev = snap(match); Sim.step(match); mpSteps++; steps++; handleEvents(); }
+      if (bet && bet.draft) voteSync();
       acc = 1;
     }
     else acc += dt * 60 * speed;
@@ -609,8 +616,9 @@
       if (hudLast['f' + L] !== full) { hudLast['f' + L] = full; $('meter' + L).parentElement.classList.toggle('full', full); }
       if (hudLast['p' + L] !== f.wins) { hudLast['p' + L] = f.wins; $('pips' + L).innerHTML = '<i class="' + (f.wins >= 1 ? 'on' : '') + '"></i><i class="' + (f.wins >= 2 ? 'on' : '') + '"></i>'; }
     });
-    const left = Math.max(0, Math.ceil((Sim.ROUND_TICKS - match.clock) / 60));
-    const tEl = $('timer'); tEl.textContent = left; tEl.classList.toggle('low', left <= 5);
+    const tEl = $('timer');
+    if (match.draft) { if (hudLast.timerOff !== 1) { hudLast.timerOff = 1; tEl.textContent = '∞'; tEl.classList.remove('low'); tEl.classList.add('notimer'); tEl.title = 'No time limit'; } }
+    else { if (hudLast.timerOff) { hudLast.timerOff = 0; tEl.classList.remove('notimer'); } const left = Math.max(0, Math.ceil((Sim.ROUND_TICKS - match.clock) / 60)); tEl.textContent = left; tEl.classList.toggle('low', left <= 5); }
     if (match.draft) {
       const dr = match.draft;
       const bTxt = 'BOUT ' + dr.bout;
@@ -644,7 +652,7 @@
     resolved = true;
     if (bet.champ) return champFinish();
     if (bet.uf) return ufFinish();
-    if (bet.mp) return mpFinish(Sim.recordOf(match));
+    if (bet.mp) return mpFinish(bet.draft ? { w: match.winner } : Sim.recordOf(match));
     const b = bet, rec = Sim.recordOf(match), res = settle(b, rec), w = match.winner;
     $('resTitle').textContent = match.f[w].def.name + ' wins!';
     $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + match.f[r.winner].def.name + (r.how === 'ko' ? ' by K.O.' : ' on time (' + Math.round(r.hp[r.winner] * 100) + '% vs ' + Math.round(r.hp[1 - r.winner] * 100) + '% HP)') + (r.flawless ? ' ★ Flawless' : '')).join('<br>') +
@@ -659,6 +667,7 @@
     $('resultModal').classList.remove('show');
     if (bet && bet.champ) { match = null; bet = null; openChamp(save.champ ? 'hub' : 'hall'); return; }
     if (bet && bet.uf) { match = null; bet = null; openUf(save.uf ? 'career' : 'create'); return; }
+    if (bet && bet.draft) { draftResultDismiss(); return; }
     if (bet && bet.mp) { if (isHost()) hostPickMatchup(false); else $('resultModal').classList.add('show'); return; }
     match = null; show('betScreen');
     newMatchup(); checkBroke();
@@ -1137,7 +1146,7 @@
   const shareLink = (code) => location.origin + location.pathname + '?room=' + code;
   function mpStatus(t, cls) { const el = $('mpStatus'); if (el) { el.innerHTML = t; el.className = 'mpstatus ' + (cls || ''); } const rb = $('roomConn'); if (rb) rb.innerHTML = t; }
   function openLobby(code) {
-    show('mpScreen'); $('mpNick').value = save.nick || ''; $('mpCode').value = code || ''; mpStatus(code ? 'Enter your nickname, then tap <b>Join room</b>.' : '');
+    show('mpScreen'); $('mpLead').innerHTML = mpStartDraft ? '⚔️ <b>PvP Draft Tournament</b>: draft 5 fighters + 3 relics, winner stays on. Bragging rights only — no coins are staked. No accounts, just a nickname.' : 'Watch the same fight live. Each of you bets your own coins. No accounts, just a nickname.'; $('mpScreen').querySelector('.subhead b').textContent = mpStartDraft ? 'PvP Draft Tournament' : 'Play with a friend'; $('mpNick').value = save.nick || ''; $('mpCode').value = code || ''; mpStatus(code ? 'Enter your nickname, then tap <b>Join room</b>.' : '');
   }
   $('mpBtn').onclick = () => { mpStartDraft = false; openLobby(''); };
   $('draftBtn').onclick = () => { mpStartDraft = true; openLobby(''); };
@@ -1191,7 +1200,7 @@
   function onState(room, you, now) {
     const first = !mp.room; mp.room = room; mp.code = room.code;
     localStorage.setItem(MP_KEY, JSON.stringify({ code: room.code }));
-    if (history.replaceState && !new URLSearchParams(location.search).get('room')) history.replaceState(null, '', '?room=' + room.code);
+    if (history.replaceState && !new URLSearchParams(location.search).get('room')) history.replaceState(null, '', '?room=' + room.code + (VOTE_TICKS !== 180 * 60 ? '&voteticks=' + VOTE_TICKS : ''));
     if (first) mpStatus('');
     if (room.phase === 'lobby' && isHost()) { hostPickMatchup(false); }
     // a pending bet from before a reload: resume the same fight, or settle it from its seed
@@ -1202,7 +1211,7 @@
     }
     mpPendingBoot = null;
     if (room.matchup && room.round !== mp.round) {
-      mp.round = room.round; $('resultModal').classList.remove('show');
+      mp.round = room.round; if (!draftResultLock) $('resultModal').classList.remove('show');
       const mm = room.matchup;
       document.body.classList.toggle('fvfmode', !!mm.fvf);
       document.body.classList.toggle('draftmode', !!mm.draft);
@@ -1210,7 +1219,7 @@
       if (mm.draft) {
         mu = { draft: true, extreme: !!mm.extreme, arena: mm.arena, round: room.round, pick: -1 };
         $('arenaLine').innerHTML = '⚔️ PvP Draft Tournament' + (mm.extreme ? ' ⚡ EXTREME' : '') + ' · ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
-        if (!match || match.phase === 'over' || resolved) { match = null; show('betScreen'); }
+        if (!draftResultLock && (!match || match.phase === 'over' || resolved)) { match = null; show('betScreen'); }
       } else if (mm.fvf) {
         mu = { fvf: true, arena: mm.arena, round: room.round, pick: -1 };
         $('arenaLine').innerHTML = '🥊 Fighter vs Fighter · round ' + room.round + ' at the ' + Art.ARENAS[mm.arena].name; $('scoutText').innerHTML = '';
@@ -1229,6 +1238,7 @@
       $('arenaLine').innerHTML = '⚔️ PvP Draft Tournament' + (mu.extreme ? ' ⚡ EXTREME' : '') + ' · ' + Art.ARENAS[room.matchup.arena].name;
     }
     if (room.phase === 'fighting' && room.fight && room.fight.id !== mp.fightId) startMpFight(room);
+    if (room.phase === 'done' && room.fight && room.fight.draft && room.fight.id !== mp.fightId && !draftResultLock) restoreDraftResult(room);
     if (room.fight && match && bet && bet.fightId === room.fight.id) mpFightSync = room.fight;
     renderBet(); renderRoom(); if ($('resultModal').classList.contains('show')) renderMpResult();
   }
@@ -1249,8 +1259,15 @@
   }
   let mpFightSync = null;
   // target sim step for the shared clock, integrating host speed changes: [[msSinceStart, speed], ...]
+  // v0.9.1: draw-vote pauses freeze the shared fight clock, so paused wall time never becomes sim steps
+  function mpPausedMs(f) {
+    if (!f || !f.votes || !f.votes.length) return 0;
+    const now = srvNow(); let p = 0;
+    for (const v of f.votes) p += Math.max(0, (v.outcome && v.closedAt ? v.closedAt : now) - v.openAt);
+    return p;
+  }
   function mpTargetSteps(f) {
-    const el = srvNow() - f.startAt; if (el <= 0) return 0;
+    const el = srvNow() - f.startAt - mpPausedMs(f); if (el <= 0) return 0;
     let steps = 0; const sp = f.speeds;
     for (let i = 0; i < sp.length; i++) { const t0 = sp[i][0], t1 = i + 1 < sp.length ? sp[i + 1][0] : Infinity; if (el <= t0) break; steps += (Math.min(el, t1) - t0) / 1000 * 60 * sp[i][1]; }
     return Math.floor(steps);
@@ -1307,13 +1324,9 @@
     }
     const mEl = $('resMoney');
     if (b.draft) {
-      const ws = b.draft.sides[rec.w], rem = D.TEAM_SIZE - match.draft.idx[rec.w];
-      const mi = b.draft.sides.findIndex((x) => x.pid === myPid);
-      $('resTitle').textContent = ws.nick + ' wins the Draft' + (b.draft.extreme ? ' ⚡' : '!');
-      $('resRounds').innerHTML = '<div style="margin-bottom:6px"><b>' + rem + ' of ' + D.TEAM_SIZE + ' fighters standing</b></div>' +
-        match.draft.boutLog.map((bl) => 'Bout ' + bl.bout + ': <b>' + esc(bl.winnerName) + '</b> (' + bl.winnerHp + '/' + bl.winnerMaxHp + ' HP) def. ' + esc(bl.loserName)).join('<br>');
-      mEl.textContent = '🏆 Bragging rights to ' + ws.nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : '');
-      mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose');
+      renderDraftResult(b, match);
+      draftResultLock = b.fightId;
+      $('resultModal').classList.add('draftres');
     } else {
       $('resTitle').textContent = match.f[rec.w].def.name + ' wins!';
       $('resRounds').innerHTML = match.roundLog.map((r) => 'Round ' + r.round + ': ' + esc(match.f[r.winner].def.name) + (r.how === 'ko' ? ' by K.O.' : ' on time')).join('<br>');
@@ -1322,8 +1335,8 @@
     else if (b.fvf) { const mi = b.fvf.findIndex((x) => x.pid === myPid); mEl.textContent = '🏆 Bragging rights to ' + b.fvf[rec.w].nick + '!' + (mi < 0 ? '' : rec.w === mi ? ' (that\'s you!)' : ''); mEl.className = 'res-money' + (mi < 0 ? '' : rec.w === mi ? ' win' : ' lose'); }
     else if (b.watch) { mEl.textContent = 'You watched this one'; mEl.className = 'res-money'; }
     else if (res.won) { mEl.textContent = '+' + res.payout + ' coins!'; mEl.className = 'res-money win'; } else { mEl.textContent = 'Unlucky! −' + b.stake + ' coins'; mEl.className = 'res-money lose'; }
-    $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
-    window.__BB_last = { bet: b, winner: rec.w, rec, payout: res.payout, coinsAfter: save.coins, mp: true, fightId: b.fightId };
+    if (!b.draft) { $('resBal').textContent = 'Balance: ' + save.coins + ' coins';
+    window.__BB_last = { bet: b, winner: rec.w, rec, payout: res.payout, coinsAfter: save.coins, mp: true, fightId: b.fightId }; }
     renderMpResult(); $('resultModal').classList.add('show');
   }
   function renderMpResult() {
@@ -1331,7 +1344,7 @@
     $('mpResults').style.display = on ? '' : 'none'; $('rematchBtn').style.display = on && isHost() ? '' : 'none';
     if (!on) { $('nextBtn').disabled = false; return; }
     const r = mp.room;
-    if (bet.draft) { $('rematchBtn').style.display = 'none'; $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = isHost() ? 'New Draft' : 'Waiting for host…'; $('nextBtn').disabled = !isHost(); return; }
+    if (bet.draft) { $('rematchBtn').style.display = 'none'; $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = 'Continue ▶'; $('nextBtn').disabled = false; return; }
     if (bet.fvf) { $('mpResults').innerHTML = fvfRecordHtml(); $('nextBtn').textContent = isHost() ? 'Next round' : 'Waiting for host…'; $('nextBtn').disabled = !isHost(); return; }
     $('mpResults').innerHTML = r.players.map((p) => '<div class="rp"><b>' + esc(p.nick) + (p.pid === myPid ? ' (you)' : '') + '</b><span>' + (p.result ? (p.bet && p.bet.watch ? '👀 watched' : p.result.won ? '✅ +' + p.result.payout + ' coins' : '❌ lost ' + (p.bet ? p.bet.stake : '')) : p.connected ? '⏳ watching the end…' : '⚪ away') + '</span></div>').join('');
     $('nextBtn').textContent = isHost() ? 'Next fight' : 'Waiting for host…'; $('nextBtn').disabled = !isHost();
@@ -1412,6 +1425,103 @@
     const mine = Object.keys(save.fvfRec);
     if (mine.length) h += '<div class="fvfrec"><b>Your record by opponent</b>' + mine.slice(-8).map((n) => '<div><span>vs ' + esc(n) + '</span><b>' + save.fvfRec[n].w + 'W ' + save.fvfRec[n].l + 'L</b></div>').join('') + '</div>';
     return h;
+  }
+
+  // ---------- v0.9.1 draw vote, relic info, sticky draft result ----------
+  let draftResultLock = null, draftPendingRoom = null, voteShownN = 0, voteReachSent = 0, relicPopT = null;
+  const votePaused = () => !!(match && match.draft && match.phase === 'vote' && !match.draft.votes[match.draft.voteN - 1]);
+  const curFight = () => (mpFightSync && bet && mpFightSync.id === bet.fightId ? mpFightSync : mp && mp.room && mp.room.fight && bet && mp.room.fight.id === bet.fightId ? mp.room.fight : null);
+  function voteSync() {
+    if (!match || !match.draft || !bet || !bet.draft) { $('voteBox').classList.remove('show'); return; }
+    const d = match.draft;
+    if (match.phase !== 'vote') { if ($('voteBox').classList.contains('show')) $('voteBox').classList.remove('show'); return; }
+    const n = d.voteN, f = curFight(), vt = f && f.votes ? f.votes[n - 1] : null;
+    if (voteReachSent !== n && (!vt)) { voteReachSent = n; mpSend({ t: 'vote_reach', fightId: bet.fightId, n }); }
+    if (vt && vt.outcome && !d.votes[n - 1]) Sim.setVote(match, n - 1, vt.outcome);
+    renderVoteBox(n, vt);
+  }
+  function renderVoteBox(n, vt) {
+    const box = $('voteBox'), d = match.draft, sides = bet.draft.sides;
+    const mine = sides.findIndex((x) => x.pid === myPid);
+    const myVote = vt && mine >= 0 ? vt.v[myPid] : null;
+    const secs = vt ? Math.max(0, Math.ceil((vt.deadline - srvNow()) / 1000)) : 30;
+    const oppIdx = mine >= 0 ? 1 - mine : -1;
+    const oppVote = vt && oppIdx >= 0 ? vt.v[sides[oppIdx].pid] : null;
+    const oppP = oppIdx >= 0 && mp && mp.room ? mp.room.players.find((p) => p.pid === sides[oppIdx].pid) : null;
+    let status;
+    if (mine < 0) status = '👀 Watching the players vote…';
+    else if (vt && vt.outcome) status = vt.outcome === 'draw' ? '🤝 Both voted draw!' : '▶ Fight continues!';
+    else if (myVote) status = '✅ You voted <b>' + (myVote === 'draw' ? 'draw' : 'continue') + '</b> · ' + (oppVote ? 'opponent voted' : 'waiting for ' + esc(sides[oppIdx].nick) + '…');
+    else status = oppVote ? esc(sides[oppIdx].nick) + ' has voted. Your call!' : 'Both must vote draw for it to be a draw.';
+    if (oppP && !oppP.connected && !(vt && vt.outcome)) status += '<br>⚠️ ' + esc(sides[oppIdx].nick) + ' is disconnected (counts as continue)';
+    const hp = (i) => esc(match.f[i].def.name) + ' ' + Math.ceil(Math.max(0, match.f[i].hp)) + '/' + Math.round(match.f[i].maxHp);
+    const key = [n, myVote, oppVote, vt && vt.outcome, secs, status].join('|');
+    if (box.dataset.key === key && box.classList.contains('show')) return;
+    box.dataset.key = key;
+    const canVote = mine >= 0 && !myVote && !(vt && vt.outcome);
+    box.innerHTML = '<div class="vcard"><h3>⏱️ 3-minute draw vote</h3><div class="vsub">Bout ' + d.bout + ' · both fighters still standing</div>' +
+      '<div class="vhp"><span>◀ ' + hp(0) + '</span><span>' + hp(1) + ' ▶</span></div>' +
+      (mine >= 0 ? '<button class="vbtn go" id="voteGo"' + (canVote ? '' : ' disabled') + '>▶ Continue fight</button><button class="vbtn draw" id="voteDraw"' + (canVote ? '' : ' disabled') + '>🤝 Call it a draw</button>' : '') +
+      '<div class="vstatus">' + status + '</div><div class="vcount">' + (vt && vt.outcome ? '' : 'No answer in ' + secs + 's = continue') + '</div></div>';
+    box.classList.add('show');
+    const g = $('voteGo'), w = $('voteDraw');
+    if (g) g.onclick = () => { mpSend({ t: 'vote', fightId: bet.fightId, n, v: 'continue' }); g.disabled = true; if (w) w.disabled = true; };
+    if (w) w.onclick = () => { mpSend({ t: 'vote', fightId: bet.fightId, n, v: 'draw' }); w.disabled = true; if (g) g.disabled = true; };
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('.drelics button[data-relic]');
+    const pop = $('relicPop');
+    if (!btn) { if (!e.target.closest || !e.target.closest('#relicPop')) pop.classList.remove('show'); return; }
+    const r = D.RELIC_MAP[btn.dataset.relic]; if (!r) return;
+    pop.innerHTML = r.icon + ' <b>' + esc(r.name) + '</b> · ' + esc(btn.dataset.owner || '') + '<br>' + esc(r.desc) + '<small>Tap anywhere to close</small>';
+    pop.classList.add('show'); clearTimeout(relicPopT); relicPopT = setTimeout(() => pop.classList.remove('show'), 5000);
+  });
+  function hpTxt(hp, mx) { return Math.ceil(Math.max(0, hp)) + '/' + Math.round(mx) + ' HP'; }
+  function renderDraftResult(b, m) {
+    const dr = m.draft, w = m.winner, [A, B] = b.draft.sides;
+    const mi = b.draft.sides.findIndex((x) => x.pid === myPid);
+    if (dr.draw || w < 0) $('resTitle').textContent = '🤝 It\'s a draw!' + (b.draft.extreme ? ' ⚡' : '');
+    else $('resTitle').textContent = b.draft.sides[w].nick + ' wins the Draft' + (b.draft.extreme ? ' ⚡' : '!');
+    const standing = (i) => Math.max(0, D.TEAM_SIZE - dr.idx[i]);
+    const lastHp = (i) => { const f = m.f[i]; return f; };
+    let head;
+    if (dr.draw || w < 0) head = 'Both squads wiped out together';
+    else head = standing(w) + ' of ' + D.TEAM_SIZE + ' fighters standing · ' + esc(m.f[w].def.name) + ' finished on ' + hpTxt(m.f[w].hp, m.f[w].maxHp);
+    const rows = dr.boutLog.map((bl) => bl.draw
+      ? 'Bout ' + bl.bout + ': 🤝 <b>Draw</b> — ' + esc(bl.aName) + ' (' + bl.aHp + '/' + bl.aMaxHp + ' HP) & ' + esc(bl.bName) + ' (' + bl.bHp + '/' + bl.bMaxHp + ' HP) both out'
+      : 'Bout ' + bl.bout + ': <b>' + esc(bl.winnerName) + '</b> (' + bl.winnerHp + '/' + bl.winnerMaxHp + ' HP left) def. ' + esc(bl.loserName));
+    $('resRounds').innerHTML = '<div style="margin-bottom:6px"><b>' + head + '</b><br><small>' + esc(A.nick) + ': ' + standing(0) + ' left · ' + esc(B.nick) + ': ' + standing(1) + ' left</small></div>' + rows.join('<br>');
+    const mEl = $('resMoney');
+    if (dr.draw || w < 0) { mEl.textContent = '🤝 Draw — honours even!'; mEl.className = 'res-money'; }
+    else { mEl.textContent = '🏆 Bragging rights to ' + b.draft.sides[w].nick + '!' + (mi < 0 ? '' : w === mi ? ' (that\'s you!)' : ''); mEl.className = 'res-money' + (mi < 0 ? '' : w === mi ? ' win' : ' lose'); }
+    $('resBal').innerHTML = 'Balance: ' + save.coins + ' coins · no coins staked<div class="resnote">This screen stays until you tap Continue.</div>';
+    window.__BB_last = { bet: b, winner: w, draw: !!dr.draw, boutLog: dr.boutLog, coinsAfter: save.coins, mp: true, fightId: b.fightId };
+  }
+  function draftResultDismiss() {
+    draftResultLock = null; $('resultModal').classList.remove('draftres');
+    match = null; show('betScreen');
+    const r = mp && mp.room;
+    if (r && bet && bet.draft && isHost() && r.phase === 'done' && r.fight && r.fight.id === bet.fightId) hostPickMatchup(false);
+    renderBet(); renderRoom();
+  }
+  // page reloaded / rejoined after the series ended: rebuild the finished series from the shared seed + recorded votes and show the result
+  function restoreDraftResult(room) {
+    const f = room.fight; mp.fightId = f.id;
+    try {
+      const sides = f.draft.sides.map((sd) => D.reconstructSide(sd, !!f.draft.extreme));
+      const m = Sim.createDraftMatch(sides[0].defs, sides[1].defs, f.seed, { extreme: !!f.draft.extreme, voteTicks: VOTE_TICKS, headless: true });
+      let guard = 0;
+      while (m.phase !== 'over' && guard++ < 400000) {
+        if (m.phase === 'vote') { const v = f.votes && f.votes[m.draft.voteN - 1]; if (!v || !v.outcome) break; Sim.setVote(m, m.draft.voteN - 1, v.outcome); }
+        Sim.step(m);
+      }
+      if (m.phase !== 'over') return;
+      bet = { a: -1, b: -1, draft: { extreme: !!f.draft.extreme, sides }, arena: f.draft.arena, pick: -1, type: 'watch', stake: 0, odds: 0, seed: f.seed, mp: room.code, fightId: f.id, watch: true };
+      match = m; resolved = true;
+      document.body.classList.add('draftfight');
+      show('fightScreen');
+      renderDraftResult(bet, m); draftResultLock = f.id; $('resultModal').classList.add('draftres'); $('resultModal').classList.add('show'); renderMpResult();
+    } catch (e) { /* fall back to lobby */ }
   }
 
   // ---------- v0.9.0 PvP Draft Tournament UI ----------

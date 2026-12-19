@@ -263,7 +263,9 @@
     const m = { ids: [-1, -1], seed: seed >>> 0, rng: makeRng(seed), headless: !!opts.headless, events: [],
       f: [newFighter(teamA[0], 0), newFighter(teamB[0], 1)], projectiles: [], projId: 0, round: 1, clock: 0, phase: 'intro', phaseT: 0,
       tick: 0, atkCounter: 0, winner: -1, roundLog: [], farTicks: 0, fightTicks: 0,
-      draft: { teams: [teamA, teamB], idx: [0, 0], extreme: !!opts.extreme, bout: 1, boutLog: [] } };
+      draft: { teams: [teamA, teamB], idx: [0, 0], extreme: !!opts.extreme, bout: 1, boutLog: [],
+        // v0.9.1: draft bouts have no round timer; instead a draw vote after every voteTicks of fight time in a bout
+        voteTicks: opts.voteTicks > 0 ? opts.voteTicks : 180 * FPS, boutTicks: 0, nextVoteAt: opts.voteTicks > 0 ? opts.voteTicks : 180 * FPS, votes: [], voteN: 0, draw: false } };
     m.phaseT = m.headless ? 0 : INTRO_T;
     emit(m, { type: 'bout', bout: 1, names: [teamA[0].name, teamB[0].name] });
     return m;
@@ -652,6 +654,17 @@
       endRound(m, w, 'ko');
       return;
     }
+    if (m.draft) {
+      const d = m.draft;
+      d.boutTicks++;
+      if (d.boutTicks >= d.nextVoteAt && a.hp > 0 && b.hp > 0) {
+        d.nextVoteAt = d.boutTicks + d.voteTicks; // if continued, ask again after another full interval
+        d.voteN++;
+        m.phase = 'vote';
+        emit(m, { type: 'vote', n: d.voteN, bout: d.bout });
+      }
+      return;
+    }
     if (m.clock >= ROUND_TICKS) {
       const pa = a.hp / a.maxHp, pb = b.hp / b.maxHp;
       let w, how = 'time';
@@ -660,6 +673,28 @@
     }
   }
 
+  // both players voted draw: both current fighters are eliminated; each side sends its next fighter (fresh)
+  function applyDraw(m) {
+    const d = m.draft, a = m.f[0], b = m.f[1];
+    d.boutLog.push({ bout: d.bout, draw: true, winnerSide: -1, aName: a.def.name, bName: b.def.name, aHp: Math.round(Math.max(0, a.hp)), aMaxHp: Math.round(a.maxHp), bHp: Math.round(Math.max(0, b.hp)), bMaxHp: Math.round(b.maxHp) });
+    d.idx[0]++; d.idx[1]++;
+    const aOut = d.idx[0] >= d.teams[0].length, bOut = d.idx[1] >= d.teams[1].length;
+    m.projectiles.length = 0;
+    emit(m, { type: 'voteEnd', n: d.voteN, outcome: 'draw' });
+    if (aOut || bOut) {
+      d.draw = aOut && bOut; m.winner = d.draw ? -1 : aOut ? 1 : 0; m.phase = 'over';
+      emit(m, { type: 'over', winner: m.winner, draw: d.draw });
+      return;
+    }
+    d.bout++; m.round++;
+    m.f[0] = newFighter(d.teams[0][d.idx[0]], 0); m.f[1] = newFighter(d.teams[1][d.idx[1]], 1);
+    m.clock = 0; d.boutTicks = 0; d.nextVoteAt = d.voteTicks;
+    m.phase = 'intro'; m.phaseT = m.headless ? 0 : 95;
+    emit(m, { type: 'bout', bout: d.bout, draw: true, names: [m.f[0].def.name, m.f[1].def.name] });
+  }
+  // record a draw-vote decision (index = vote number - 1). Decisions are applied by step() at the paused tick.
+  function setVote(m, idx, outcome) { if (m.draft && (outcome === 'draw' || outcome === 'continue')) m.draft.votes[idx] = outcome; }
+
   function step(m) {
     m.tick++;
     if (m.phase === 'intro') {
@@ -667,6 +702,13 @@
       return;
     }
     if (m.phase === 'fight') { fightTick(m); return; }
+    if (m.phase === 'vote') {
+      // paused for the draw vote: only a recorded decision for this vote moves the sim on
+      const d = m.draft, dec = d && d.votes[d.voteN - 1];
+      if (!dec) return;
+      if (dec === 'draw') applyDraw(m); else { m.phase = 'fight'; emit(m, { type: 'voteEnd', n: d.voteN, outcome: 'continue' }); }
+      return;
+    }
     if (m.phase === 'roundEnd') {
       for (const f of m.f) {
         if (f.state === 'ko') { f.t++; f.x += f.vx; f.vx *= 0.9; f.x = Math.min(WALL_R, Math.max(WALL_L, f.x)); }
@@ -695,7 +737,7 @@
               seenAtk: -1, seenProj: -1, roundDmgTaken: 0, cd: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], combo: 0, chainQ: null,
               burnT: 0, slowT: 0, brkT: 0, shieldT: 0, noChair: false, chairT: 0, singed: false });
             m.f[l] = newFighter(m.draft.teams[l][m.draft.idx[l]], l);
-            m.projectiles.length = 0; m.clock = 0;
+            m.projectiles.length = 0; m.clock = 0; m.draft.boutTicks = 0; m.draft.nextVoteAt = m.draft.voteTicks;
             m.phase = 'intro'; m.phaseT = m.headless ? 0 : 95;
             emit(m, { type: 'bout', bout: m.draft.bout, winnerSide: w, stayHp: Math.round(keepHp), nextSide: l, nextName: m.f[l].def.name, names: [m.f[0].def.name, m.f[1].def.name] });
           }
@@ -768,5 +810,5 @@
     return summarise(recs, [nm(i), nm(j)]);
   }
 
-  return { FREE_FROM, isFree, K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, createDraftMatch, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
+  return { FREE_FROM, isFree, K, SP, SIM_VERSION, PERKS, ROSTER, BASE_COUNT, BOSS_IDX, FPS, ROUND_TICKS, WALL_L, WALL_R, HOUSE_EDGE, BET_TYPES, makeRng, createMatch, createDraftMatch, setVote, step, simulateMatch, estimate, summarise, recordOf, betWins, oddsFromProb, maxHpOf, isRanged };
 });

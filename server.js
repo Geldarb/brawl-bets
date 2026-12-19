@@ -119,6 +119,28 @@ function newDraftLobby(room, arena, extreme) {
   for (const p of room.players.values()) { p.bet = null; p.result = null; p.spec = null; }
   broadcast(room);
 }
+const VOTE_MS = 30000;
+// Decide an open draw vote: both say draw -> draw; anyone says continue -> continue; a disconnected player counts as continue;
+// no decision after 30s -> continue.
+function settleVote(room, vt) {
+  if (!vt || vt.outcome || !room.fight || !room.fight.draft) return;
+  const ids = room.fight.draft.sides.map((sd) => sd.pid);
+  const vals = ids.map((pid) => vt.v[pid] || null);
+  if (vals.some((v) => v === 'continue')) vt.outcome = 'continue';
+  else if (vals.every((v) => v === 'draw')) vt.outcome = 'draw';
+  else if (ids.some((pid) => { const q = room.players.get(pid); return !(q && q.ws && q.ws.open); })) vt.outcome = 'continue';
+  else if (Date.now() >= vt.deadline) vt.outcome = 'continue';
+  if (vt.outcome) vt.closedAt = Date.now();
+}
+function checkVotes() {
+  for (const room of rooms.values()) {
+    const f = room.fight; if (!f || !f.draft || !f.votes) continue;
+    const vt = f.votes[f.votes.length - 1];
+    if (vt && !vt.outcome) { settleVote(room, vt); if (vt.outcome) broadcast(room); }
+  }
+}
+setInterval(checkVotes, 500);
+
 function handle(ws, m, ctx) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'ping') return ws.send({ t: 'pong', now: Date.now(), echo: m.echo });
@@ -221,15 +243,33 @@ function handle(ws, m, ctx) {
     if (sp[sp.length - 1][1] !== s) sp.push([at, s]);
     return broadcast(room);
   }
+  // v0.9.1 draw vote: a client reports it reached draw vote n (paused at an exact sim tick). The server opens a 30s vote.
+  if (m.t === 'vote_reach' && room.fight && room.fight.draft && m.fightId === room.fight.id && room.phase === 'fighting') {
+    const n = int(m.n, 1, 500); if (n === null) return;
+    const f = room.fight; f.votes = f.votes || [];
+    if (f.votes.length === n - 1) { f.votes.push({ n, openAt: Date.now(), deadline: Date.now() + VOTE_MS, v: {}, outcome: null }); return broadcast(room); }
+    return;
+  }
+  if (m.t === 'vote' && room.fight && room.fight.draft && m.fightId === room.fight.id) {
+    const n = int(m.n, 1, 500); if (n === null) return;
+    const f = room.fight, vt = f.votes && f.votes[n - 1];
+    if (!vt || vt.outcome || room.fight.draft.sides.every((sd) => sd.pid !== p.pid)) return;
+    if (m.v !== 'draw' && m.v !== 'continue') return;
+    vt.v[p.pid] = m.v;
+    settleVote(room, vt);
+    return broadcast(room);
+  }
   if (m.t === 'result' && room.fight && m.fightId === room.fight.id) {
-    const winner = int(m.winner, 0, 1); p.result = { winner, won: !!m.won, payout: int(m.payout, 0, 1e12) || 0, coins: int(m.coins, 0, 1e12) };
+    const winner = room.fight.draft ? int(m.winner, -1, 1) : int(m.winner, 0, 1); p.result = { winner, won: !!m.won, payout: int(m.payout, 0, 1e12) || 0, coins: int(m.coins, 0, 1e12) };
     if (room.fight.fvf && winner !== null && !room.fight.recorded) {
       room.fight.recorded = true; const [A, B] = room.fight.fvf, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.fvf[winner].nick;
       const r = room.h2h[key] || (room.h2h[key] = {}); r[w] = (r[w] || 0) + 1; room.fight.fvfWinner = winner;
       if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
     }
     if (room.fight.draft && winner !== null && !room.fight.recorded) {
-      room.fight.recorded = true; const [A, B] = room.fight.draft.sides, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.draft.sides[winner].nick;
+      room.fight.recorded = true;
+      if (winner < 0) { room.fight.draftWinner = -1; if (room.phase === 'fighting') room.phase = 'done'; return broadcast(room); }
+      const [A, B] = room.fight.draft.sides, key = [A.nick, B.nick].sort().join(' vs '), w = room.fight.draft.sides[winner].nick;
       const r = room.h2h[key] || (room.h2h[key] = {}); r[w] = (r[w] || 0) + 1; room.fight.draftWinner = winner;
       if (Object.keys(room.h2h).length > 30) delete room.h2h[Object.keys(room.h2h)[0]];
     }
@@ -245,6 +285,8 @@ server.on('upgrade', (req, socket) => {
   ws.onclose = () => {
     const room = ctx.room; if (!room) return;
     if (room.host === ctx.p.pid) { const next = connected(room).find((q) => q.pid !== ctx.p.pid); if (next) room.host = next.pid; }
+    const f = room.fight;
+    if (f && f.draft && f.votes && f.votes.length) settleVote(room, f.votes[f.votes.length - 1]);
     broadcast(room); maybeStart(room);
   };
 });

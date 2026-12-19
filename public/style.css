@@ -467,3 +467,27 @@ body.draftextreme .dext{display:inline-block}
 .drev-col b{display:block;font-size:13px;color:#ffd23d;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drev-col .drf{font-size:11px;padding:2px 0;border-bottom:1px solid #ffffff14;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drev-col .drrel{margin-top:5px;font-size:12px;display:flex;flex-wrap:wrap;gap:4px}
+
+/* ---------- v0.9.1 draft: no timer, draw vote, relic info, sticky result ---------- */
+.timer.notimer{font-size:26px;color:#9fe8ff}
+.votebox{display:none;position:absolute;inset:0;z-index:9;background:rgba(12,8,28,0.78);align-items:center;justify-content:center;padding:14px}
+.votebox.show{display:flex}
+.vcard{width:100%;max-width:340px;background:linear-gradient(#3a2470,#24164a);border:4px solid #ffd23d;border-radius:18px;padding:14px;text-align:center;box-shadow:0 6px 0 #0c0716}
+.vcard h3{margin:0 0 4px;font-size:22px;color:#ffd23d}
+.vcard .vsub{font-size:13px;opacity:.9;margin-bottom:8px}
+.vhp{display:flex;justify-content:space-between;gap:6px;font-size:13px;font-weight:800;margin:6px 0 10px}
+.vbtn{display:block;width:100%;min-height:58px;margin:8px 0 0;border-radius:14px;border:3px solid #16121f;font-size:18px;font-weight:900;color:#fff;box-shadow:0 4px 0 #16121f;cursor:pointer}
+.vbtn.go{background:linear-gradient(#3ec46d,#218a48)}
+.vbtn.draw{background:linear-gradient(#ff9a2a,#d65a1a)}
+.vbtn:disabled{opacity:.55}
+.vstatus{margin-top:10px;font-size:14px;font-weight:800;min-height:20px}
+.vcount{font-size:13px;opacity:.85;margin-top:4px}
+.drelics button{background:none;border:0;padding:2px 3px;font-size:15px;line-height:1;cursor:pointer;border-radius:6px}
+.drelics button:active{background:#ffffff22}
+.relicpop{display:none;position:absolute;left:8px;right:8px;top:6px;z-index:9;background:#1b1238;border:3px solid #ffd23d;border-radius:12px;padding:8px 12px;color:#fff;font-size:14px;box-shadow:0 4px 0 #0c0716}
+.relicpop.show{display:block}
+.relicpop b{color:#ffd23d}
+.relicpop small{display:block;opacity:.8;font-size:11px;margin-top:2px}
+.modal.draftres{z-index:30}
+.modal.draftres .modal-box{border-color:#ffd23d}
+.resnote{font-size:12px;opacity:.8;margin-top:6px}
